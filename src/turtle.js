@@ -1,0 +1,411 @@
+// The on-screen turtle.
+//
+// VirtualTurtle is a "device": it knows how to move, turn and draw, and does
+// it with animation. A physical turtle robot can later offer the same methods
+// (forward, turn, setPen, ...) and the engine won't know the difference.
+//
+// Units: 1 step = 1 unit. Heading 0 points up, and RIGHT turns clockwise,
+// the same as classic Logo. (For a robot we might say 1 unit = 1 millimetre.)
+
+export const COLORS = {
+  black: '#222222',
+  gray: '#868e96',
+  grey: '#868e96',
+  white: '#ffffff',
+  red: '#e03131',
+  orange: '#f76707',
+  yellow: '#f5c400',
+  green: '#2f9e44',
+  blue: '#1c7ed6',
+  purple: '#7048e8',
+  pink: '#e64980',
+  brown: '#8d5a2b',
+};
+
+export class VirtualTurtle {
+  constructor(view) {
+    this.view = view;
+    view.turtle = this;
+    this.speed = { move: 300, turn: 540 }; // units/sec and degrees/sec; Infinity = instant
+    this.generation = 0; // bumped by stop(); animations from before then end
+    this.reset();
+  }
+
+  // ---- device interface ----
+
+  reset() {
+    this.x = 0;
+    this.y = 0;
+    this.heading = 0;
+    this.penDown = true;
+    this.color = COLORS.black;
+    this.size = 3;
+    this.visible = true;
+    this.segments = [];
+    this.view.redraw();
+  }
+
+  clear() {
+    this.segments = [];
+    this.x = 0;
+    this.y = 0;
+    this.heading = 0;
+    this.view.redraw();
+  }
+
+  async forward(distance) {
+    const rad = (this.heading * Math.PI) / 180;
+    return this.moveTo(this.x + distance * Math.sin(rad), this.y + distance * Math.cos(rad));
+  }
+
+  async moveTo(tx, ty) {
+    const x0 = this.x;
+    const y0 = this.y;
+    const seg = this.penDown
+      ? { x1: x0, y1: y0, x2: x0, y2: y0, color: this.color, size: this.size }
+      : null;
+    if (seg) this.segments.push(seg);
+    const dist = Math.hypot(tx - x0, ty - y0);
+    await this.animate(dist / this.speed.move, (t) => {
+      const nx = x0 + (tx - x0) * t;
+      const ny = y0 + (ty - y0) * t;
+      if (seg) {
+        this.view.drawLine(seg.x2, seg.y2, nx, ny, seg.color, seg.size);
+        seg.x2 = nx;
+        seg.y2 = ny;
+      }
+      this.x = nx;
+      this.y = ny;
+      this.view.drawTurtle();
+    });
+  }
+
+  async turn(degrees) {
+    const h0 = this.heading;
+    await this.animate(Math.abs(degrees) / this.speed.turn, (t) => {
+      this.heading = h0 + degrees * t;
+      this.view.drawTurtle();
+    });
+    this.heading = ((this.heading % 360) + 360) % 360;
+  }
+
+  async home() {
+    await this.moveTo(0, 0);
+    this.heading = 0;
+    this.view.drawTurtle();
+  }
+
+  setPen(down) {
+    this.penDown = down;
+    this.view.drawTurtle();
+  }
+
+  setColor(color) {
+    this.color = color;
+    this.view.drawTurtle();
+  }
+
+  setSize(size) {
+    this.size = size;
+  }
+
+  setVisible(visible) {
+    this.visible = visible;
+    this.view.drawTurtle();
+  }
+
+  stop() {
+    this.generation++;
+  }
+
+  // ---- animation ----
+
+  // Calls update(t) with t going from 0 to 1 over `seconds`, one call per
+  // animation frame. Finishes early (leaving things part-way) if stopped.
+  animate(seconds, update) {
+    if (!(seconds > 0) || !Number.isFinite(seconds)) {
+      update(1);
+      return Promise.resolve();
+    }
+    const gen = this.generation;
+    return new Promise((resolve) => {
+      const start = performance.now();
+      const frame = (now) => {
+        if (this.generation !== gen) return resolve();
+        const t = Math.min(1, (now - start) / (seconds * 1000));
+        update(t);
+        if (t < 1) requestAnimationFrame(frame);
+        else resolve();
+      };
+      requestAnimationFrame(frame);
+    });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Drawing on three stacked canvases: grid, picture, turtle.
+
+export class CanvasView {
+  constructor(container) {
+    this.container = container;
+    this.gridCanvas = this.makeCanvas('grid');
+    this.drawCanvas = this.makeCanvas('drawing');
+    this.turtleCanvas = this.makeCanvas('turtle');
+    this.grid = this.gridCanvas.getContext('2d');
+    this.ink = this.drawCanvas.getContext('2d');
+    this.top = this.turtleCanvas.getContext('2d');
+    this.turtle = null;
+    this.showGrid = false;
+    this.scale = 1;
+    this.panX = 0;
+    this.panY = 0;
+    this.resize();
+    new ResizeObserver(() => this.resize()).observe(container);
+    this.setupGestures();
+  }
+
+  makeCanvas(name) {
+    const c = document.createElement('canvas');
+    c.className = `layer layer-${name}`;
+    this.container.appendChild(c);
+    return c;
+  }
+
+  resize() {
+    const r = this.container.getBoundingClientRect();
+    this.dpr = window.devicePixelRatio || 1;
+    this.w = r.width;
+    this.h = r.height;
+    for (const c of [this.gridCanvas, this.drawCanvas, this.turtleCanvas]) {
+      c.width = Math.round(r.width * this.dpr);
+      c.height = Math.round(r.height * this.dpr);
+    }
+    this.redraw();
+  }
+
+  // world (turtle units, y up) -> CSS pixels
+  sx(x) { return this.w / 2 + this.panX + x * this.scale; }
+  sy(y) { return this.h / 2 + this.panY - y * this.scale; }
+
+  redraw() {
+    this.drawGrid();
+    const ctx = this.ink;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.clearRect(0, 0, this.w, this.h);
+    if (this.turtle) {
+      for (const s of this.turtle.segments) this.drawLine(s.x1, s.y1, s.x2, s.y2, s.color, s.size);
+    }
+    this.drawTurtle();
+  }
+
+  drawLine(x1, y1, x2, y2, color, size) {
+    const ctx = this.ink;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(0.5, size * this.scale);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(this.sx(x1), this.sy(y1));
+    ctx.lineTo(this.sx(x2), this.sy(y2));
+    ctx.stroke();
+  }
+
+  drawGrid() {
+    const ctx = this.grid;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.clearRect(0, 0, this.w, this.h);
+    if (!this.showGrid) return;
+
+    // Pick a spacing that's never too cramped on screen: 10, 50, 100, 500...
+    const steps = [10, 50, 100, 500, 1000, 5000, 10000];
+    const step = steps.find((s) => s * this.scale >= 28) ?? steps[steps.length - 1];
+    const left = -(this.w / 2 + this.panX) / this.scale;
+    const right = (this.w / 2 - this.panX) / this.scale;
+    const bottom = -(this.h / 2 - this.panY) / this.scale;
+    const topY = (this.h / 2 + this.panY) / this.scale;
+
+    ctx.lineWidth = 1;
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.fillStyle = '#9aa4ae';
+    for (let x = Math.ceil(left / step) * step; x <= right; x += step) {
+      ctx.strokeStyle = x === 0 ? '#9aa4ae' : '#e4e8ec';
+      ctx.beginPath();
+      ctx.moveTo(Math.round(this.sx(x)) + 0.5, 0);
+      ctx.lineTo(Math.round(this.sx(x)) + 0.5, this.h);
+      ctx.stroke();
+      if (x !== 0) ctx.fillText(String(x), this.sx(x) + 3, this.sy(0) - 4);
+    }
+    for (let y = Math.ceil(bottom / step) * step; y <= topY; y += step) {
+      ctx.strokeStyle = y === 0 ? '#9aa4ae' : '#e4e8ec';
+      ctx.beginPath();
+      ctx.moveTo(0, Math.round(this.sy(y)) + 0.5);
+      ctx.lineTo(this.w, Math.round(this.sy(y)) + 0.5);
+      ctx.stroke();
+      if (y !== 0) ctx.fillText(String(y), this.sx(0) + 4, this.sy(y) - 3);
+    }
+  }
+
+  drawTurtle() {
+    const ctx = this.top;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.clearRect(0, 0, this.w, this.h);
+    const t = this.turtle;
+    if (!t || !t.visible) return;
+
+    ctx.save();
+    ctx.translate(this.sx(t.x), this.sy(t.y));
+    ctx.rotate((t.heading * Math.PI) / 180);
+    // Drawn pointing up (heading 0), about 40px long, whatever the zoom.
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#1e5631';
+
+    // legs
+    ctx.fillStyle = '#8bc34a';
+    for (const [lx, ly] of [[-13, -8], [13, -8], [-12, 10], [12, 10]]) {
+      ctx.beginPath();
+      ctx.ellipse(lx, ly, 5, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    // tail
+    ctx.beginPath();
+    ctx.moveTo(-3, 15);
+    ctx.lineTo(0, 22);
+    ctx.lineTo(3, 15);
+    ctx.fill();
+    ctx.stroke();
+    // head, in front
+    ctx.beginPath();
+    ctx.ellipse(0, -19, 6, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#1e5631';
+    ctx.beginPath();
+    ctx.arc(-2.5, -21, 1.3, 0, Math.PI * 2);
+    ctx.arc(2.5, -21, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+    // shell
+    ctx.fillStyle = '#4caf50';
+    ctx.beginPath();
+    ctx.ellipse(0, 1, 12, 15, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(30, 86, 49, 0.55)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, -14); ctx.lineTo(0, 16);
+    ctx.moveTo(-11, 1); ctx.lineTo(11, 1);
+    ctx.stroke();
+    ctx.restore();
+
+    // The pen, right where the line comes out: filled in the pen colour when
+    // down, an empty ring when up.
+    ctx.beginPath();
+    ctx.arc(this.sx(t.x), this.sy(t.y), 5, 0, Math.PI * 2);
+    ctx.lineWidth = 2;
+    if (t.penDown) {
+      ctx.fillStyle = t.color;
+      ctx.fill();
+      ctx.strokeStyle = '#fff';
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.fill();
+      ctx.strokeStyle = '#555';
+      ctx.stroke();
+    }
+  }
+
+  // ---- zoom and pan ----
+
+  zoomBy(factor, cx = this.w / 2, cy = this.h / 2) {
+    const next = Math.min(20, Math.max(0.05, this.scale * factor));
+    const f = next / this.scale;
+    // keep the point under (cx, cy) in place
+    this.panX = (this.panX + this.w / 2 - cx) * f + cx - this.w / 2;
+    this.panY = (this.panY + this.h / 2 - cy) * f + cy - this.h / 2;
+    this.scale = next;
+    this.redraw();
+  }
+
+  resetView() {
+    this.scale = 1;
+    this.panX = 0;
+    this.panY = 0;
+    this.redraw();
+  }
+
+  setupGestures() {
+    const el = this.turtleCanvas;
+    const pointers = new Map();
+    let lastPinch = null;
+
+    el.addEventListener('pointerdown', (e) => {
+      el.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!pointers.has(e.pointerId)) return;
+      const prev = pointers.get(e.pointerId);
+      const cur = { x: e.offsetX, y: e.offsetY };
+      pointers.set(e.pointerId, cur);
+      if (pointers.size === 1) {
+        this.panX += cur.x - prev.x;
+        this.panY += cur.y - prev.y;
+        this.redraw();
+      } else if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const dist = Math.hypot(a.x - b.x, a.y - b.y);
+        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        if (lastPinch) {
+          this.panX += mid.x - lastPinch.mid.x;
+          this.panY += mid.y - lastPinch.mid.y;
+          this.zoomBy(dist / lastPinch.dist, mid.x, mid.y);
+        }
+        lastPinch = { dist, mid };
+      }
+    });
+    const end = (e) => {
+      pointers.delete(e.pointerId);
+      lastPinch = null;
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    el.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      this.zoomBy(Math.exp(-e.deltaY * 0.002), e.offsetX, e.offsetY);
+    }, { passive: false });
+  }
+
+  // A small picture of the drawing for the project gallery.
+  thumbnail(width = 240, height = 180) {
+    const c = document.createElement('canvas');
+    c.width = width;
+    c.height = height;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fffdf7';
+    ctx.fillRect(0, 0, width, height);
+    const segs = this.turtle ? this.turtle.segments : [];
+    if (segs.length) {
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const s of segs) {
+        minX = Math.min(minX, s.x1, s.x2); maxX = Math.max(maxX, s.x1, s.x2);
+        minY = Math.min(minY, s.y1, s.y2); maxY = Math.max(maxY, s.y1, s.y2);
+      }
+      const pad = 14;
+      const k = Math.min((width - pad * 2) / Math.max(1, maxX - minX), (height - pad * 2) / Math.max(1, maxY - minY), 2);
+      const ox = width / 2 - ((minX + maxX) / 2) * k;
+      const oy = height / 2 + ((minY + maxY) / 2) * k;
+      ctx.lineCap = 'round';
+      for (const s of segs) {
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = Math.max(1, s.size * k * 0.8);
+        ctx.beginPath();
+        ctx.moveTo(ox + s.x1 * k, oy - s.y1 * k);
+        ctx.lineTo(ox + s.x2 * k, oy - s.y2 * k);
+        ctx.stroke();
+      }
+    }
+    return c.toDataURL('image/jpeg', 0.8);
+  }
+}

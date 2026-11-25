@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Turtle">
+  <meta name="theme-color" content="#fffdf7">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="icon" href="icon-180.png">
+  <title>Turtle</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="bar">
+    <button id="projectsBtn" class="tool" title="All my projects">📁 Projects</button>
+    <input id="projectName" class="name" aria-label="Project name" autocomplete="off" autocorrect="off" spellcheck="false">
+    <span class="spacer"></span>
+    <div class="group">
+      <button id="runBtn" class="tool go">▶ Run</button>
+      <button id="stepBtn" class="tool">Step</button>
+      <button id="stopBtn" class="tool stop" disabled>■ Stop</button>
+    </div>
+    <div class="group speed" role="group" aria-label="Speed">
+      <button data-speed="slow" class="tool">🐢 Slow</button>
+      <button data-speed="quick" class="tool">🐇 Quick</button>
+      <button data-speed="instant" class="tool">⚡ Instant</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="stage" class="stage">
+      <div class="view-tools">
+        <button id="gridBtn" class="tool small" aria-pressed="false" title="Grid">#</button>
+        <button id="zoomInBtn" class="tool small" title="Zoom in">+</button>
+        <button id="zoomOutBtn" class="tool small" title="Zoom out">−</button>
+        <button id="centerBtn" class="tool small" title="Back to the middle">⌖</button>
+        <button id="clearBtn" class="tool small wide" title="Wipe the picture (your program stays)">Clear picture</button>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <div class="pad" id="pad">
+        <div class="move">
+          <button data-cmd="LEFT" data-input="leftN">↺ LEFT</button>
+          <input id="leftN" inputmode="decimal" value="90" aria-label="How far to turn left">
+        </div>
+        <div class="move">
+          <button data-cmd="FORWARD" data-input="fwdN">↑ FORWARD</button>
+          <input id="fwdN" inputmode="decimal" value="50" aria-label="How far forward">
+        </div>
+        <div class="move">
+          <button data-cmd="RIGHT" data-input="rightN">↻ RIGHT</button>
+          <input id="rightN" inputmode="decimal" value="90" aria-label="How far to turn right">
+        </div>
+        <div class="move">
+          <button id="penBtn" data-cmd="PENUP">✏️ PENUP</button>
+        </div>
+        <div class="move">
+          <button data-cmd="BACK" data-input="backN">↓ BACK</button>
+          <input id="backN" inputmode="decimal" value="50" aria-label="How far back">
+        </div>
+        <div class="move colors" id="colors"></div>
+      </div>
+
+      <div class="editor">
+        <pre class="backdrop" aria-hidden="true"></pre>
+        <textarea id="code" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off"
+          placeholder="Press FORWARD, or type here.&#10;&#10;REPEAT 4 [ FORWARD 100 RIGHT 90 ]"></textarea>
+      </div>
+      <div id="message" class="message" role="status"></div>
+    </aside>
+  </main>
+
+  <dialog id="projectsDialog">
+    <div class="dialog-head">
+      <h2>My projects</h2>
+      <span class="spacer"></span>
+      <label class="tool">Open a file<input type="file" id="importInput" hidden></label>
+      <button id="newBtn" class="tool go">＋ New</button>
+      <button id="closeDialogBtn" class="tool">Done</button>
+    </div>
+    <div id="gallery" class="gallery"></div>
+  </dialog>
+
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>
