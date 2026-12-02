@@ -17,6 +17,8 @@
   <header class="bar">
     <button id="projectsBtn" class="tool" title="All my projects">📁 Projects</button>
     <input id="projectName" class="name" aria-label="Project name" autocomplete="off" autocorrect="off" spellcheck="false">
+    <button id="renameBtn" class="tool small" type="button" title="Pick a new name">🎲</button>
+    <button id="shareBtn" class="tool" type="button" title="Save, print or send the drawing">⤴ Share</button>
     <span class="spacer"></span>
     <div class="group">
       <button id="runBtn" class="tool go">▶ Run</button>
@@ -24,9 +26,9 @@
       <button id="stopBtn" class="tool stop" disabled>■ Stop</button>
     </div>
     <div class="group speed" role="group" aria-label="Speed">
-      <button data-speed="slow" class="tool">🐢 Slow</button>
-      <button data-speed="quick" class="tool">🐇 Quick</button>
-      <button data-speed="instant" class="tool">⚡ Instant</button>
+      <button data-speed="slow" class="tool small" title="Slow" aria-label="Slow">🐢</button>
+      <button data-speed="quick" class="tool small" title="Quick" aria-label="Quick">🐇</button>
+      <button data-speed="instant" class="tool small" title="Instant" aria-label="Instant">⚡</button>
     </div>
   </header>
 
@@ -113,6 +115,24 @@
     <div class="pen-body">
       <div id="penPicker"></div>
       <div class="pen-size"><span>Thickness</span><div id="penSize"></div></div>
+    </div>
+  </dialog>
+
+  <dialog id="shareDialog" class="share-dialog">
+    <div class="dialog-head">
+      <h2 id="shareTitle">Share</h2>
+      <span class="spacer"></span>
+      <button id="shareClose" class="tool" type="button">Done</button>
+    </div>
+    <div class="share-body">
+      <div class="share-preview"><img id="sharePreview" alt="The drawing"></div>
+      <div class="share-side">
+        <button id="sharePng" class="tool go share-main" type="button">🖼 Share the picture</button>
+        <label class="share-option"><input type="checkbox" id="shareClear"> See-through background</label>
+        <button id="shareSvg" class="tool" type="button">✏️ Drawing for printing &amp; plotters (SVG)</button>
+        <button id="shareLogo" class="tool" type="button">📜 The program (.logo)</button>
+        <div id="shareStatus" class="share-status" role="status"></div>
+      </div>
     </div>
   </dialog>
 

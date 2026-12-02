@@ -1,8 +1,43 @@
 // Projects live in the browser's local storage on this device.
-// Each one is { id, name, source, thumb, updated }.
+// Each one is { v, id, name, source, thumb, created, updated }.
 // The program itself is plain text, and can be saved out as a .logo file.
 
-const KEY = 'turtle.projects.v1';
+const KEY = 'turtle.projects.v1'; // the storage key; each project has its own version, v
+const VERSION = 1;
+
+// Names are two friendly words, so nobody has to type one.
+const FIRST = ['Sleepy', 'Purple', 'Bouncy', 'Golden', 'Fuzzy', 'Zippy', 'Giant', 'Tiny',
+  'Sparkly', 'Brave', 'Wobbly', 'Snowy', 'Sunny', 'Stripy', 'Spotty', 'Swirly', 'Speedy',
+  'Gentle', 'Shiny', 'Jolly', 'Curly', 'Dizzy', 'Fluffy', 'Mighty', 'Quiet', 'Rainbow',
+  'Rocket', 'Silver', 'Starry', 'Windy', 'Cozy', 'Happy', 'Frosty', 'Twisty', 'Cheerful', 'Polka'];
+const SECOND = ['Comet', 'Walrus', 'Tractor', 'Glider', 'Dragon', 'Penguin', 'Robot', 'Volcano',
+  'Pancake', 'Otter', 'Rocket', 'Kite', 'Turtle', 'Zeppelin', 'Dinosaur', 'Moon', 'Pebble',
+  'Snail', 'Owl', 'Submarine', 'Biplane', 'Starfish', 'Bulldozer', 'Hedgehog', 'Waffle',
+  'Lighthouse', 'Octopus', 'Balloon', 'Puffin', 'Spaceship', 'Flamingo', 'Seaplane',
+  'Pretzel', 'Rainbow', 'Teapot', 'Jellyfish'];
+
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
+
+export function randomName(taken = new Set()) {
+  for (let i = 0; i < 50; i++) {
+    const a = pick(FIRST);
+    const b = pick(SECOND);
+    const name = `${a} ${b}`;
+    if (a !== b && !taken.has(name)) return name;
+  }
+  return `${pick(FIRST)} ${pick(SECOND)} ${Math.floor(Math.random() * 100)}`;
+}
+
+// Bring a saved project up to date without losing anything.
+function upgrade(p) {
+  if (!p) return p;
+  if (!p.v) {
+    p.v = VERSION;
+    p.created = p.created ?? p.updated ?? Date.now();
+  }
+  return p;
+}
+
 const CURRENT = 'turtle.current';
 
 function read() {
@@ -24,11 +59,15 @@ function write(all) {
 }
 
 export function list() {
-  return Object.values(read()).sort((a, b) => b.updated - a.updated);
+  return Object.values(read()).map(upgrade).sort((a, b) => b.updated - a.updated);
 }
 
 export function get(id) {
-  return read()[id] || null;
+  return upgrade(read()[id] || null);
+}
+
+export function names() {
+  return new Set(Object.values(read()).map((p) => p.name));
 }
 
 export function save(project) {
@@ -43,19 +82,22 @@ export function remove(id) {
   write(all);
 }
 
-export function create({ name, source = '' } = {}) {
+export function create({ name, source = '', thumb = null } = {}) {
   const all = read();
-  const names = new Set(Object.values(all).map((p) => p.name));
-  if (!name) {
-    let n = 1;
-    while (names.has(`Project ${n}`)) n++;
-    name = `Project ${n}`;
-  }
+  if (!name) name = randomName(new Set(Object.values(all).map((p) => p.name)));
   const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  const project = { id, name, source, thumb: null, updated: Date.now() };
+  const now = Date.now();
+  const project = { v: VERSION, id, name, source, thumb, created: now, updated: now };
   all[id] = project;
   write(all);
   return project;
+}
+
+// A copy to experiment on, keeping the original safe.
+export function duplicate(id) {
+  const p = get(id);
+  if (!p) return null;
+  return create({ name: `${p.name} copy`, source: p.source, thumb: p.thumb });
 }
 
 export function currentId() {
@@ -64,17 +106,6 @@ export function currentId() {
 
 export function setCurrentId(id) {
   try { localStorage.setItem(CURRENT, id); } catch { /* fine */ }
-}
-
-export function exportFile(project) {
-  const blob = new Blob([project.source], { type: 'text/plain' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `${project.name.replace(/[^\w\- ]+/g, '').trim() || 'project'}.logo`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 
 export async function importFile(file) {

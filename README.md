@@ -35,8 +35,9 @@ opened from**. Pick one address and keep using it:
   `http://<this-mac's-name>.local:8000`. It works while the Mac is serving,
   but not offline, and projects saved there stay with that address.
 
-Projects can also be saved out as plain `.logo` text files (Projects → *Save
-as file*) and opened again with *Open a file*. These files are the backup.
+Projects can also be saved out as plain `.logo` text files (*⤴ Share* → *The
+program*) and opened again with Projects → *Open a file*. These files are the
+backup.
 
 A hardware keyboard helps a lot: the on-screen keyboard covers half the canvas.
 ⌘-Return runs the program and Esc stops it.
@@ -73,6 +74,13 @@ A hardware keyboard helps a lot: the on-screen keyboard covers half the canvas.
 - Errors say what's wrong in plain words and mark the spot:
   *"I don't know how to RUNWAY yet. You could teach me with TO RUNWAY."*
 - Every change saves itself. **Projects** shows a picture of each drawing.
+  New projects get a two-word name like *Sleepy Walrus*, so nobody has to
+  type one; 🎲 picks another. *Copy* makes a copy to experiment on.
+- **⤴ Share** sends the drawing on through the iPad's share sheet (Save
+  Image, Messages, Mail, Print, AirDrop): a picture (PNG, optionally with a
+  see-through background), the exact lines as SVG for printing, plotters,
+  cutters or embroidery, or the program itself as a `.logo` file. Where
+  sharing isn't available, these download instead.
 - Drag to move around the picture, pinch or use + / − to zoom, # for a grid.
 
 ## The language
@@ -131,8 +139,9 @@ src/geometry.js             works out the whole drawing from a program
 src/logo.js                 the language: words -> instructions (no screen here)
 src/engine.js               Run / Step / Stop: feeds instructions to a device
 src/turtle.js               the on-screen turtle (a "device") and its drawing
-src/projects.js             saving, opening, files
-test/logo.test.js           tests for the language
+src/export.js               the drawing as SVG and PNG, and sharing
+src/projects.js             saving, opening, names, copies
+test/                       tests (language, geometry, editor, export)
 ```
 
 The interpreter in `logo.js` doesn't draw anything. It hands out one
@@ -165,8 +174,6 @@ one day open these files and change how their turtle works.
 - Show the numbers being used while stepping (`FORWARD :SIZE` → `FORWARD 100`).
 - Let the turtle become a plane, a dinosaur, or something they draw.
 - `IF` and `STOP`, so recursive words can decide when to finish.
-- A way to send a drawing to someone, or print it (real
-  purpose matters).
 - The robot: a device that speaks to an ESP32 or Pico W over Web Serial or
   Bluetooth. Note that iPad Safari supports neither, so the robot may want a
   small Wi-Fi bridge, or the Linux workstation.

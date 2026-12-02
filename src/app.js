@@ -10,6 +10,7 @@ import { Editor, targetText } from './editor.js';
 import { trace, seededRandom, partial, instancesOf, stateBefore, DEFAULT_SAT, DEFAULT_LIGHT } from './geometry.js';
 import { AngleDial, Ruler, Stepper, ColorPicker } from './instruments.js';
 import * as projects from './projects.js';
+import { toSVG, toPNG, toCanvas, fileName, shareFiles } from './export.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -293,6 +294,7 @@ function updateButtons(state) {
   $('#stepBtn').disabled = state === 'running';
   $('#stopBtn').disabled = idle;
   $('#projectsBtn').disabled = !idle;
+  $('#shareBtn').disabled = !idle;
   $('#typeBtn').disabled = !idle;
   document.body.dataset.state = state;
 }
@@ -584,6 +586,63 @@ function openProject(p) {
   renderNow();
 }
 
+$('#renameBtn').addEventListener('click', () => {
+  if (!project) return;
+  $('#projectName').value = projects.randomName(projects.names());
+  saveNow();
+});
+
+// ---------------------------------------------------------------------------
+// Sharing: the picture, the exact drawing (SVG), or the program itself.
+
+const shareDialog = $('#shareDialog');
+let shareJob = null;
+
+async function openShare(name, source, segments) {
+  shareJob = { name, source, segments, files: {} };
+  $('#shareTitle').textContent = name;
+  $('#shareStatus').textContent = '';
+  await prepareShare();
+  if (!shareDialog.open) shareDialog.showModal();
+}
+
+// Make the files ahead of time, so tapping a button can hand them straight
+// to the share sheet (Safari only allows that right after a tap).
+async function prepareShare() {
+  const job = shareJob;
+  const clear = $('#shareClear').checked;
+  const background = clear ? null : undefined;
+  for (const b of ['#sharePng', '#shareSvg', '#shareLogo']) $(b).disabled = true;
+  $('#sharePreview').src = toCanvas(job.segments, { background, size: 700 }).toDataURL('image/png');
+  const png = await toPNG(job.segments, { background });
+  if (job !== shareJob) return;
+  job.files = {
+    png: new File([png], fileName(job.name, 'png'), { type: 'image/png' }),
+    svg: new File([toSVG(job.segments, { background, title: job.name })], fileName(job.name, 'svg'), { type: 'image/svg+xml' }),
+    logo: new File([job.source], fileName(job.name, 'logo'), { type: 'text/plain' }),
+  };
+  for (const b of ['#sharePng', '#shareSvg', '#shareLogo']) $(b).disabled = false;
+}
+
+async function shareOne(kind) {
+  const file = shareJob?.files[kind];
+  if (!file) return;
+  const how = await shareFiles([file], shareJob.name);
+  $('#shareStatus').textContent = how === 'downloaded' ? `Saved ${file.name}` : '';
+}
+
+$('#shareBtn').addEventListener('click', () => {
+  if (!project) return;
+  saveNow();
+  renderNow();
+  openShare(project.name, editor.value, lastTrace ? lastTrace.segments : []);
+});
+$('#shareClear').addEventListener('change', () => { if (shareJob) prepareShare(); });
+$('#sharePng').addEventListener('click', () => shareOne('png'));
+$('#shareSvg').addEventListener('click', () => shareOne('svg'));
+$('#shareLogo').addEventListener('click', () => shareOne('logo'));
+$('#shareClose').addEventListener('click', () => shareDialog.close());
+
 const dialog = $('#projectsDialog');
 const gallery = $('#gallery');
 
@@ -620,14 +679,24 @@ function showProjects() {
 
     const actions = document.createElement('div');
     actions.className = 'actions';
-    const exp = document.createElement('button');
-    exp.className = 'tool';
-    exp.textContent = 'Save as file';
-    exp.addEventListener('click', () => projects.exportFile(projects.get(p.id)));
-    const del = document.createElement('button');
-    del.className = 'tool';
-    del.textContent = 'Throw away';
-    del.addEventListener('click', () => {
+    const action = (label, fn) => {
+      const btn = document.createElement('button');
+      btn.className = 'tool';
+      btn.type = 'button';
+      btn.textContent = label;
+      btn.addEventListener('click', fn);
+      return btn;
+    };
+    const share = action('⤴ Share', () => {
+      const q = projects.get(p.id);
+      openShare(q.name, q.source, trace(q.source, { maxMs: 500, random: seededRandom(1) }).segments);
+    });
+    const copy = action('Copy', () => {
+      if (project && p.id === project.id) saveThumb();
+      projects.duplicate(p.id);
+      showProjects();
+    });
+    const del = action('🗑', () => {
       if (!confirm(`Throw away "${p.name}"? It can't be brought back.`)) return;
       projects.remove(p.id);
       if (project && project.id === p.id) {
@@ -637,7 +706,8 @@ function showProjects() {
       }
       showProjects();
     });
-    actions.append(exp, del);
+    del.title = 'Throw away';
+    actions.append(share, copy, del);
     card.append(open, actions);
     gallery.appendChild(card);
   }

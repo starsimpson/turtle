@@ -1,9 +1,9 @@
 // Keeps a copy of the app so it opens without a network connection.
 // Network first (so changes show up), falling back to the saved copy.
-const CACHE = 'turtle-v4';
+const CACHE = 'turtle-v6';
 const FILES = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png',
-  'src/app.js', 'src/logo.js', 'src/geometry.js', 'src/instruments.js', 'src/turtle.js', 'src/engine.js', 'src/editor.js', 'src/projects.js',
+  'src/app.js', 'src/logo.js', 'src/geometry.js', 'src/export.js', 'src/instruments.js', 'src/turtle.js', 'src/engine.js', 'src/editor.js', 'src/projects.js',
 ];
 
 self.addEventListener('install', (e) => {
@@ -20,8 +20,10 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  // Always ask the server whether a file has changed (rather than trusting the
+  // browser's own cache), so a new version never mixes old and new files.
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: 'no-cache' })
       .then((res) => {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(e.request, copy));

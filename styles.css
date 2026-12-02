@@ -46,8 +46,10 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   padding: 8px 12px;
   border-bottom: 1px solid var(--line);
   background: var(--panel);
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
+@media (max-width: 800px) { .bar { flex-wrap: wrap; } }
+@media (orientation: portrait) { .bar { gap: 6px; } .bar .tool { padding: 0 10px; } .bar .name { padding: 0 6px; } }
 
 .group { display: flex; gap: 6px; }
 
@@ -71,7 +73,9 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 
 .name {
   min-height: 44px;
-  min-width: 8em;
+  flex: 0 1 16em;
+  min-width: 5em;
+  width: 0;
   max-width: 16em;
   padding: 0 12px;
   border: 1px solid transparent;
@@ -583,3 +587,25 @@ dialog::backdrop { background: rgba(30, 30, 30, 0.35); }
   .bar { gap: 6px; }
   .speed .tool { padding: 0 8px; }
 }
+
+/* ---- sharing ---- */
+
+.share-dialog { width: min(760px, 94vw); }
+.share-body { display: flex; gap: 16px; padding: 16px; flex-wrap: wrap; }
+.share-preview {
+  flex: 1 1 300px;
+  min-height: 200px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  /* a checkerboard shows when the background is see-through */
+  background: repeating-conic-gradient(#eee 0% 25%, #fff 0% 50%) 50% / 20px 20px;
+}
+.share-preview img { max-width: 100%; max-height: 50dvh; display: block; }
+.share-side { flex: 1 1 240px; display: flex; flex-direction: column; gap: 10px; }
+.share-side .tool { justify-content: flex-start; white-space: normal; text-align: left; padding: 8px 14px; }
+.share-main { font-size: 19px; min-height: 60px; }
+.share-option { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 15px; }
+.share-option input { width: 22px; height: 22px; }
+.share-status { color: var(--muted); font-size: 14px; min-height: 1.2em; }
