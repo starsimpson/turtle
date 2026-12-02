@@ -39,3 +39,12 @@ test('colour text', () => {
   assert.equal(targetText(t, { hsl: [10, 80, 50] }, ''), 'HSL 10 80 50');
   assert.equal(targetText(t, { name: 'blue' }, ''), 'blue');
 });
+
+import { findInstructions } from '../src/editor.js';
+
+test('instructions are found inside repeats and new words', () => {
+  const src = 'TO SQ\n REPEAT 4 [ FD 10 RT 90 ]\nEND\nPU SQ';
+  const found = findInstructions(src).map((r) => src.slice(r.start, r.end));
+  assert.deepEqual(found, ['FD 10', 'RT 90', 'PU']);
+  assert.deepEqual(findInstructions('FD'), []);
+});

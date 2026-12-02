@@ -7,7 +7,7 @@
 //
 // The text is always the truth. Instruments change it by replacing a span.
 
-import { tokenize, isBuiltinWord } from './logo.js';
+import { tokenize, parse, isBuiltinWord } from './logo.js';
 import { COLORS, hslString } from './geometry.js';
 
 const TURN_WORDS = { RIGHT: 1, RT: 1, LEFT: -1, LT: -1 };
@@ -81,6 +81,24 @@ export function findTargets(tokens) {
   return targets;
 }
 
+// The place in the text of every instruction that does something
+// (FORWARD 50, RIGHT 90, PENUP...), wherever it is: inside REPEATs and
+// inside new words too.
+export function findInstructions(text) {
+  let program;
+  try { program = parse(text); } catch { return []; }
+  const out = [];
+  const walk = (stmts) => {
+    for (const st of stmts) {
+      if (st.k === 'prim') out.push({ start: st.loc.start, end: st.loc.end });
+      else if (st.k === 'repeat') walk(st.body);
+    }
+  };
+  walk(program.body);
+  for (const p of program.procs.values()) walk(p.body || []);
+  return out.sort((a, b) => a.start - b.start);
+}
+
 // Write a new value for a target in the program's own style.
 export function targetText(target, value, original) {
   switch (target.kind) {
@@ -103,12 +121,13 @@ export function targetText(target, value, original) {
 const fmt = (n) => String(Math.round(n * 10) / 10);
 
 export class Editor {
-  constructor({ words, textarea, onTap = () => {}, onType = () => {} }) {
+  constructor({ words, textarea, onTap = () => {}, onType = () => {}, onFocus = () => {} }) {
     this.words = words;
     this.ta = textarea;
     this.text = '';
     this.marks = { run: null, error: null };
-    this.selected = null; // { start } of the target being changed
+    this.selected = null; // start of the target being changed
+    this.focus = null; // start of the instruction being looked at
     this.onTap = onTap;
     this.typing = false;
     this.renderQueued = false;
@@ -121,9 +140,14 @@ export class Editor {
 
     words.addEventListener('click', (e) => {
       const b = e.target.closest('[data-target]');
-      if (!b) return;
-      const t = this.targets[Number(b.dataset.target)];
-      if (t) onTap(t);
+      const ins = e.target.closest('[data-instr]');
+      const instr = ins ? this.instructions[Number(ins.dataset.instr)] : null;
+      if (b) {
+        const t = this.targets[Number(b.dataset.target)];
+        if (t) onTap(t, instr);
+        return;
+      }
+      onFocus(instr);
     });
   }
 
@@ -173,6 +197,13 @@ export class Editor {
     this.render();
   }
 
+  setFocus(start) {
+    if (this.focus === start) return;
+    this.focus = start;
+    this.render();
+    if (start !== null) this.reveal('.focus');
+  }
+
   setRunMark(loc) {
     this.marks.run = loc;
     this.queueRender(!!loc);
@@ -200,29 +231,39 @@ export class Editor {
     let tokens = [];
     try { tokens = tokenize(text); } catch { tokens = []; }
     this.targets = findTargets(tokens);
+    this.instructions = findInstructions(text);
 
-    // Cut the text at every place something starts or stops.
+    // Cut the text at every place something starts or stops. Targets always
+    // sit inside one instruction (or outside all of them), so the buttons
+    // nest neatly inside the instruction spans.
     const cuts = new Set([0, text.length]);
-    const ranges = [];
-    if (this.marks.run) ranges.push(this.marks.run);
-    if (this.marks.error) ranges.push(this.marks.error);
+    const ranges = [this.marks.run, this.marks.error].filter(Boolean);
     for (const r of ranges) { cuts.add(clamp(r.start, text)); cuts.add(clamp(r.end, text)); }
     for (const t of this.targets) { cuts.add(t.start); cuts.add(t.end); }
+    for (const t of this.instructions) { cuts.add(t.start); cuts.add(t.end); }
     const points = [...cuts].sort((a, b) => a - b);
 
     let html = '';
-    let open = null; // index of the target whose button is open
+    let openT = -1; // target button that's open
+    let openI = -1; // instruction span that's open
     for (let k = 0; k < points.length - 1; k++) {
       const a = points[k];
       const b = points[k + 1];
       const ti = this.targets.findIndex((t) => t.start <= a && t.end >= b);
-      if (open !== null && ti !== open) { html += '</button>'; open = null; }
-      if (ti !== -1 && open === null) {
+      const ii = this.instructions.findIndex((t) => t.start <= a && t.end >= b);
+      if (openT !== -1 && ti !== openT) { html += '</button>'; openT = -1; }
+      if (openI !== -1 && ii !== openI) { html += '</span>'; openI = -1; }
+      if (ii !== -1 && openI === -1) {
+        const focused = this.instructions[ii].start === this.focus ? ' focus' : '';
+        html += `<span class="instr${focused}" data-instr="${ii}">`;
+        openI = ii;
+      }
+      if (ti !== -1 && openT === -1) {
         const t = this.targets[ti];
         const cls = ['tap', t.kind, this.selected === t.start ? 'selected' : ''].join(' ');
         html += `<button type="button" class="${cls}" data-target="${ti}">`;
         if (t.kind === 'color') html += `<i class="swatch" style="background:${swatch(t)}"></i>`;
-        open = ti;
+        openT = ti;
       }
       const classes = [];
       if (inRange(this.marks.run, a, b)) classes.push('run');
@@ -230,7 +271,8 @@ export class Editor {
       const piece = escape(text.slice(a, b));
       html += classes.length ? `<span class="${classes.join(' ')}">${piece}</span>` : piece;
     }
-    if (open !== null) html += '</button>';
+    if (openT !== -1) html += '</button>';
+    if (openI !== -1) html += '</span>';
     this.words.innerHTML = html + '\n';
     this.words.classList.toggle('empty', !text.trim());
   }

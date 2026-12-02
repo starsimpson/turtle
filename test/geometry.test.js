@@ -85,3 +85,29 @@ test('seeded RANDOM draws the same picture each time', () => {
   const b = trace('REPEAT 5 [ FD RANDOM 100 RT 90 ]', { random: seededRandom(7) });
   assert.deepEqual(a.segments, b.segments);
 });
+
+import { partial, instancesOf, stateBefore } from '../src/geometry.js';
+
+test('every run of an instruction inside a repeat can be found', () => {
+  const src = 'REPEAT 3 [ FD 10 RT 120 ]';
+  const r = trace(src);
+  assert.deepEqual(instancesOf(r, src.indexOf('FD')), [0, 2, 4]);
+  assert.deepEqual(instancesOf(r, src.indexOf('RT')), [1, 3, 5]);
+});
+
+test('scrubbing: the drawing and turtle part-way through', () => {
+  const r = trace('FD 10 RT 90 FD 20');
+  const p = partial(r, 2);
+  assert.equal(p.segments.length, 1);
+  assert.equal(p.state.heading, 90);
+  assert.equal(partial(r, 0).segments.length, 0);
+  assert.equal(stateBefore(r, 0).heading, 0);
+});
+
+test('scrubbing back before a CLEARSCREEN shows what it wiped', () => {
+  const r = trace('FD 10 CS FD 20 FD 5');
+  assert.equal(r.segments.length, 2);
+  assert.equal(partial(r, 1).segments.length, 1);
+  assert.equal(partial(r, 2).segments.length, 0);
+  assert.equal(partial(r, 3).segments.length, 1);
+});

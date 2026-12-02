@@ -7,7 +7,7 @@
 import { VirtualTurtle, CanvasView, COLORS } from './turtle.js';
 import { Engine } from './engine.js';
 import { Editor, targetText } from './editor.js';
-import { trace, seededRandom, DEFAULT_SAT, DEFAULT_LIGHT } from './geometry.js';
+import { trace, seededRandom, partial, instancesOf, stateBefore, DEFAULT_SAT, DEFAULT_LIGHT } from './geometry.js';
 import { AngleDial, Ruler, Stepper, ColorPicker } from './instruments.js';
 import * as projects from './projects.js';
 
@@ -20,8 +20,17 @@ const message = $('#message');
 const editor = new Editor({
   words: $('#words'),
   textarea: $('#code'),
-  onTap: (target) => beginEdit(target),
+  onTap: (target, instr) => {
+    beginEdit(target);
+    setFocus(instr ? instr.start : null);
+  },
+  onFocus: (instr) => {
+    endEdit();
+    // tapping the instruction that's already chosen lets it go
+    setFocus(instr && instr.start !== focusStart ? instr.start : null);
+  },
   onType: () => {
+    if (focusStart !== null) setFocus(null);
     changed({ fromTyping: true });
   },
 });
@@ -34,6 +43,9 @@ const engine = new Engine(turtle, {
 
 let project = null;
 let seed = 1; // for RANDOM; Run picks a new one
+let lastTrace = null; // the whole drawing, worked out from the program
+let focusStart = null; // the instruction being looked at (where it starts in the text)
+let timePos = null; // how many steps in we're looking, or null for the end
 
 // ---------------------------------------------------------------------------
 // Messages
@@ -84,11 +96,97 @@ function renderNow() {
     else show();
     return;
   }
-  turtle.load(r);
+  lastTrace = r;
+  showTime();
   updatePenButton();
   if (r.error) showError({ message: r.error.message, loc: r.error.loc });
   else if (r.truncated) showNote('This one goes on and on. Press ▶ Run to watch it.');
   else clearMessage();
+}
+
+// ---------------------------------------------------------------------------
+// Seeing what each instruction did
+
+function setFocus(start) {
+  focusStart = start;
+  editor.setFocus(start);
+  applyFocus();
+}
+
+function applyFocus() {
+  if (focusStart === null || !lastTrace) {
+    view.setFocus(null);
+    return;
+  }
+  const r = lastTrace;
+  let idx = instancesOf(r, focusStart);
+  if (timePos !== null) idx = idx.filter((i) => i < timePos);
+  const steps = new Set(idx);
+  const turns = [];
+  const moves = [];
+  for (const i of idx.slice(0, 400)) {
+    const s = r.steps[i];
+    const before = stateBefore(r, i);
+    if (s.op === 'RIGHT' || s.op === 'LEFT') {
+      turns.push({ x: s.after.x, y: s.after.y, from: before.heading, by: s.op === 'RIGHT' ? s.args[0] : -s.args[0] });
+    } else if ((s.op === 'FORWARD' || s.op === 'BACK' || s.op === 'HOME') && !before.penDown) {
+      moves.push({ x1: before.x, y1: before.y, x2: s.after.x, y2: s.after.y });
+    }
+  }
+  const first = idx.length ? stateBefore(r, idx[0]) : null;
+  view.setFocus({ steps, turns, moves, ghost: idx.length > 1 || turns.length ? null : first });
+}
+
+view.onTap = (x, y) => {
+  if (engine.state !== 'idle' || !lastTrace) return;
+  const i = view.hitTest(x, y);
+  endEdit();
+  if (i === -1) { setFocus(null); return; }
+  const step = lastTrace.steps[turtle.segments[i].step];
+  setFocus(step ? step.loc.start : null);
+};
+
+// The timeline: drag back and forth through every step the turtle took.
+const tl = {
+  slider: $('#tlSlider'),
+  label: $('#tlLabel'),
+};
+
+function showTime() {
+  const r = lastTrace;
+  if (!r) return;
+  const n = r.steps.length;
+  if (timePos !== null && timePos >= n) timePos = null;
+  if (timePos === null) {
+    turtle.load(r);
+    editor.setRunMark(null);
+  } else {
+    turtle.load(partial(r, timePos));
+    editor.setRunMark(timePos > 0 ? r.steps[timePos - 1].loc : null);
+  }
+  tl.slider.max = String(n);
+  tl.slider.value = String(timePos ?? n);
+  tl.label.textContent = n ? `${timePos ?? n} of ${n}` : '';
+  $('#timeline').classList.toggle('scrubbing', timePos !== null);
+  $('#timeline').hidden = n === 0;
+  applyFocus();
+}
+
+function goTo(k) {
+  if (engine.state !== 'idle' || !lastTrace) return;
+  const n = lastTrace.steps.length;
+  k = Math.max(0, Math.min(n, k));
+  timePos = k >= n ? null : k;
+  showTime();
+}
+
+tl.slider.addEventListener('input', () => goTo(Number(tl.slider.value)));
+$('#tlBack').addEventListener('click', () => goTo((timePos ?? lastTrace.steps.length) - 1));
+$('#tlFwd').addEventListener('click', () => goTo((timePos ?? lastTrace.steps.length) + 1));
+
+function resetLooking() {
+  timePos = null;
+  setFocus(null);
 }
 
 // Something changed the program text.
@@ -118,6 +216,7 @@ function undo() {
   if (!history.past.length || engine.state !== 'idle') return;
   endEdit();
   history.future.push(editor.value);
+  resetLooking();
   editor.value = history.past.pop();
   changed();
 }
@@ -126,6 +225,7 @@ function redo() {
   if (!history.future.length || engine.state !== 'idle') return;
   endEdit();
   history.past.push(editor.value);
+  resetLooking();
   editor.value = history.future.pop();
   changed();
 }
@@ -145,6 +245,7 @@ async function runProgram() {
   if (engine.state === 'paused') return engine.resume();
   if (engine.state !== 'idle') return;
   endEdit();
+  resetLooking();
   clearMessage();
   seed = (Math.random() * 2 ** 31) | 0;
   const done = await engine.run(editor.value, { random: seededRandom(seed) });
@@ -156,6 +257,7 @@ function stepProgram() {
   if (engine.state === 'paused') return engine.step();
   if (engine.state !== 'idle') return;
   endEdit();
+  resetLooking();
   clearMessage();
   engine.run(editor.value, { paused: true, random: seededRandom(seed) }).then(() => renderNow());
 }
@@ -170,6 +272,7 @@ function doCommand(lineOrFn) {
     endEdit();
     const line = typeof lineOrFn === 'function' ? lineOrFn() : lineOrFn;
     if (!line) return;
+    resetLooking();
     remember();
     clearMessage();
     renderNow(); // make sure the turtle is at the end of the program
@@ -390,6 +493,7 @@ typeBtn.addEventListener('click', () => {
     renderNow();
   } else {
     endEdit();
+    resetLooking();
     remember();
     editor.setTyping(true);
     typeBtn.textContent = '✓ Done typing';
@@ -469,6 +573,9 @@ function openProject(p) {
   project = p;
   projects.setCurrentId(p.id);
   $('#projectName').value = p.name;
+  timePos = null;
+  focusStart = null;
+  editor.setFocus(null);
   editor.value = p.source;
   history.past = [];
   history.future = [];

@@ -32,6 +32,12 @@
 
   <main>
     <section id="stage" class="stage">
+      <div class="timeline" id="timeline">
+        <button id="tlBack" class="tool small" type="button" title="One step back">◀</button>
+        <input id="tlSlider" type="range" min="0" max="0" value="0" aria-label="Go back and forth through the steps">
+        <button id="tlFwd" class="tool small" type="button" title="One step forward">▶</button>
+        <span id="tlLabel" class="tl-label"></span>
+      </div>
       <div class="view-tools">
         <button id="gridBtn" class="tool small" aria-pressed="false" title="Grid">#</button>
         <button id="zoomInBtn" class="tool small" title="Zoom in">+</button>

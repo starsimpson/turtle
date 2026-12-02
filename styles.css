@@ -105,6 +105,25 @@ main {
 }
 .stage .layer-turtle { touch-action: none; cursor: grab; }
 
+.timeline {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  right: 240px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 2;
+  padding: 4px;
+  border-radius: var(--radius);
+  background: rgba(255, 253, 247, 0.85);
+}
+.timeline[hidden] { display: none; }
+.timeline input[type=range] { flex: 1; min-width: 60px; height: 44px; accent-color: var(--go); }
+.timeline.scrubbing { box-shadow: 0 0 0 2px var(--run-mark); }
+.tl-label { font: 600 14px var(--mono); color: var(--muted); white-space: nowrap; min-width: 5.5em; }
+body:not([data-state="idle"]) .timeline { opacity: 0.4; pointer-events: none; }
+
 .view-tools {
   position: absolute;
   right: 12px;
@@ -390,6 +409,8 @@ body:not([data-state="idle"]) .pad button { opacity: 0.4; pointer-events: none; 
   vertical-align: -0.05em;
   box-shadow: 0 0 0 1px rgba(0,0,0,0.2);
 }
+.words .instr { border-radius: 6px; cursor: pointer; }
+.words .instr.focus { background: #fff3bf; box-shadow: 0 0 0 3px #fff3bf; }
 .words .run { background: var(--run-mark); border-radius: 4px; }
 .words .err { background: var(--err-mark); box-shadow: 0 2px 0 #e03131; border-radius: 4px; }
 

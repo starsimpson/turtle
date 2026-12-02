@@ -197,7 +197,19 @@ export class CanvasView {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.w, this.h);
     if (this.turtle) {
-      for (const s of this.turtle.segments) this.drawLine(s.x1, s.y1, s.x2, s.y2, s.color, s.size);
+      const f = this.focus;
+      if (!f) {
+        for (const s of this.turtle.segments) this.drawLine(s.x1, s.y1, s.x2, s.y2, s.color, s.size);
+      } else {
+        // Fade everything, then draw the lines the chosen instruction made on
+        // top, with a glow so even thin lines stand out.
+        ctx.globalAlpha = 0.22;
+        for (const s of this.turtle.segments) this.drawLine(s.x1, s.y1, s.x2, s.y2, s.color, s.size);
+        ctx.globalAlpha = 1;
+        const mine = this.turtle.segments.filter((s) => f.steps.has(s.step));
+        for (const s of mine) this.drawLine(s.x1, s.y1, s.x2, s.y2, 'rgba(255, 212, 59, 0.85)', s.size + 8 / this.scale);
+        for (const s of mine) this.drawLine(s.x1, s.y1, s.x2, s.y2, s.color, s.size);
+      }
     }
     this.drawTurtle();
   }
@@ -292,18 +304,97 @@ export class CanvasView {
     ctx.restore();
   }
 
+  // Show what one instruction did, everywhere it ran:
+  //   steps: Set of step numbers whose lines light up
+  //   turns: [{ x, y, from, by }] arcs at the corners where it turned
+  //   moves: [{ x1, y1, x2, y2 }] dashed paths for moves with the pen up
+  //   ghost: { x, y, heading } a see-through turtle where it began
+  setFocus(focus) {
+    this.focus = focus;
+    this.redraw();
+  }
+
+  drawFocusMarks(ctx) {
+    const f = this.focus;
+    if (!f) return;
+    ctx.save();
+    ctx.lineWidth = 2;
+    for (const m of f.moves) {
+      ctx.setLineDash([5, 6]);
+      ctx.strokeStyle = 'rgba(120, 90, 0, 0.8)';
+      ctx.beginPath();
+      ctx.moveTo(this.sx(m.x1), this.sy(m.y1));
+      ctx.lineTo(this.sx(m.x2), this.sy(m.y2));
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    for (const t of f.turns) {
+      const x = this.sx(t.x);
+      const y = this.sy(t.y);
+      const r = 26;
+      const a0 = ((t.from - 90) * Math.PI) / 180;
+      const by = Math.max(-359.9, Math.min(359.9, t.by));
+      const a1 = ((t.from + by - 90) * Math.PI) / 180;
+      ctx.fillStyle = t.by < 0 ? 'rgba(28, 126, 214, 0.18)' : 'rgba(47, 158, 68, 0.18)';
+      ctx.strokeStyle = t.by < 0 ? '#1c7ed6' : '#2f9e44';
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.arc(x, y, r, a0, a1, t.by < 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x, y, r, a0, a1, t.by < 0);
+      ctx.stroke();
+      // the way it was facing (dashed) and the way it ends up facing
+      ctx.setLineDash([3, 4]);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + (r + 12) * Math.cos(a0), y + (r + 12) * Math.sin(a0));
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + (r + 12) * Math.cos(a1), y + (r + 12) * Math.sin(a1));
+      ctx.stroke();
+    }
+    ctx.restore();
+    if (f.ghost) this.drawTurtleShape(ctx, f.ghost, 0.35);
+  }
+
   drawTurtle() {
     const ctx = this.top;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.w, this.h);
     const t = this.turtle;
+    this.drawFocusMarks(ctx);
     this.drawGhost(ctx);
     if (!t || !t.visible) return;
+    this.drawTurtleShape(ctx, t, 1);
 
+    // The pen, right where the line comes out: filled in the pen colour when
+    // down, an empty ring when up.
+    ctx.beginPath();
+    ctx.arc(this.sx(t.x), this.sy(t.y), 5, 0, Math.PI * 2);
+    ctx.lineWidth = 2;
+    if (t.penDown) {
+      ctx.fillStyle = t.color;
+      ctx.fill();
+      ctx.strokeStyle = '#fff';
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.fill();
+      ctx.strokeStyle = '#555';
+      ctx.stroke();
+    }
+  }
+
+  // The turtle, pointing along `heading`, about 40px long whatever the zoom.
+  drawTurtleShape(ctx, { x, y, heading }, alpha) {
     ctx.save();
-    ctx.translate(this.sx(t.x), this.sy(t.y));
-    ctx.rotate((t.heading * Math.PI) / 180);
-    // Drawn pointing up (heading 0), about 40px long, whatever the zoom.
+    ctx.globalAlpha = alpha;
+    ctx.translate(this.sx(x), this.sy(y));
+    ctx.rotate((heading * Math.PI) / 180);
     ctx.lineWidth = 2;
     ctx.strokeStyle = '#1e5631';
 
@@ -345,23 +436,21 @@ export class CanvasView {
     ctx.moveTo(-11, 1); ctx.lineTo(11, 1);
     ctx.stroke();
     ctx.restore();
+  }
 
-    // The pen, right where the line comes out: filled in the pen colour when
-    // down, an empty ring when up.
-    ctx.beginPath();
-    ctx.arc(this.sx(t.x), this.sy(t.y), 5, 0, Math.PI * 2);
-    ctx.lineWidth = 2;
-    if (t.penDown) {
-      ctx.fillStyle = t.color;
-      ctx.fill();
-      ctx.strokeStyle = '#fff';
-      ctx.stroke();
-    } else {
-      ctx.fillStyle = 'rgba(255,255,255,0.9)';
-      ctx.fill();
-      ctx.strokeStyle = '#555';
-      ctx.stroke();
+  // Which line is under this point on the screen? (the newest one wins)
+  hitTest(px, py, tolerance = 12) {
+    const segs = this.turtle ? this.turtle.segments : [];
+    for (let i = segs.length - 1; i >= 0; i--) {
+      const s = segs[i];
+      const ax = this.sx(s.x1), ay = this.sy(s.y1), bx = this.sx(s.x2), by = this.sy(s.y2);
+      const dx = bx - ax, dy = by - ay;
+      const len2 = dx * dx + dy * dy;
+      const t = len2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
+      const d = Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+      if (d <= tolerance + (s.size * this.scale) / 2) return i;
     }
+    return -1;
   }
 
   // ---- zoom and pan ----
@@ -387,17 +476,20 @@ export class CanvasView {
     const el = this.turtleCanvas;
     const pointers = new Map();
     let lastPinch = null;
+    let tap = null; // a touch that hasn't moved (yet) might be a tap
 
     el.addEventListener('pointerdown', (e) => {
       el.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+      tap = pointers.size === 1 ? { x: e.offsetX, y: e.offsetY, t: performance.now() } : null;
     });
     el.addEventListener('pointermove', (e) => {
       if (!pointers.has(e.pointerId)) return;
       const prev = pointers.get(e.pointerId);
       const cur = { x: e.offsetX, y: e.offsetY };
       pointers.set(e.pointerId, cur);
-      if (pointers.size === 1) {
+      if (tap && Math.hypot(cur.x - tap.x, cur.y - tap.y) > 6) tap = null;
+      if (pointers.size === 1 && !tap) {
         this.panX += cur.x - prev.x;
         this.panY += cur.y - prev.y;
         this.redraw();
@@ -416,6 +508,10 @@ export class CanvasView {
     const end = (e) => {
       pointers.delete(e.pointerId);
       lastPinch = null;
+      if (e.type === 'pointerup' && tap && performance.now() - tap.t < 500 && this.onTap) {
+        this.onTap(tap.x, tap.y);
+      }
+      tap = null;
     };
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', end);

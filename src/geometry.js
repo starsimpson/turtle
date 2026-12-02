@@ -87,7 +87,10 @@ export function checkArgs(step) {
 }
 
 export function trace(source, { maxSteps = 300000, maxMs = Infinity, random } = {}) {
-  const result = { segments: [], steps: [], state: initialState(), error: null, truncated: false };
+  const result = {
+    segments: [], allSegments: [], clears: [], steps: [],
+    state: initialState(), error: null, truncated: false,
+  };
   let program;
   try {
     program = typeof source === 'string' ? parse(source) : source;
@@ -104,7 +107,7 @@ export function trace(source, { maxSteps = 300000, maxMs = Infinity, random } = 
 
   const moveTo = (x, y, stepIndex) => {
     if (st.penDown) {
-      result.segments.push({ x1: st.x, y1: st.y, x2: x, y2: y, color: st.color, size: st.size, step: stepIndex });
+      result.allSegments.push({ x1: st.x, y1: st.y, x2: x, y2: y, color: st.color, size: st.size, step: stepIndex });
     }
     st.x = x;
     st.y = y;
@@ -131,7 +134,7 @@ export function trace(source, { maxSteps = 300000, maxMs = Infinity, random } = 
         case 'PENUP': st.penDown = false; break;
         case 'PENDOWN': st.penDown = true; break;
         case 'CLEARSCREEN':
-          result.segments = [];
+          result.clears.push(i);
           st.x = 0; st.y = 0; st.heading = 0;
           break;
         case 'HOME':
@@ -150,7 +153,31 @@ export function trace(source, { maxSteps = 300000, maxMs = Infinity, random } = 
     if (!(e instanceof LogoError)) throw e;
     result.error = e;
   }
+  const lastClear = result.clears.length ? result.clears[result.clears.length - 1] : -1;
+  result.segments = result.allSegments.filter((s) => s.step > lastClear);
   return result;
+}
+
+// The turtle's state just before step i runs.
+export function stateBefore(result, i) {
+  return i <= 0 ? initialState() : result.steps[i - 1].after;
+}
+
+// The drawing as it was after the first k steps: for scrubbing through time.
+export function partial(result, k) {
+  let lastClear = -1;
+  for (const c of result.clears) if (c < k) lastClear = c;
+  return {
+    segments: result.allSegments.filter((s) => s.step > lastClear && s.step < k),
+    state: stateBefore(result, k),
+  };
+}
+
+// Every time the instruction starting at this place in the text ran.
+export function instancesOf(result, start) {
+  const out = [];
+  result.steps.forEach((s, i) => { if (s.loc.start === start) out.push(i); });
+  return out;
 }
 
 function norm(h) {

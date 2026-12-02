@@ -56,6 +56,15 @@ A hardware keyboard helps a lot: the on-screen keyboard covers half the canvas.
   zero and it becomes `LEFT`). Tap a `REPEAT` count for − / + (drag sideways
   on the number to scrub). Tap a colour for the colour wheel. The drawing
   follows as you drag. Tapping any number on an instrument opens a number pad.
+- **See what each instruction did.** Tap an instruction in the program and
+  the drawing fades except the lines it made, everywhere it ran (inside a
+  `REPEAT`, that's every time round). Turns show their angle at each corner;
+  moves with the pen up show as dashed paths; a see-through turtle marks
+  where a one-off instruction started. It works the other way too: tap a
+  line in the drawing to find the instruction that drew it.
+- **The timeline** under the drawing goes back and forth through every step
+  the turtle took (◀ ▶ for one at a time). The drawing, the turtle and the
+  highlighted instruction all follow.
 - **No typing needed.** *⌨ Type* switches to a plain text box for grown-ups
   or a hardware keyboard.
 - **↶ / ↷** undo and redo. One drag is one undo step.
