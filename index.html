@@ -55,9 +55,9 @@
         </section>
         <section class="pad-row pad-cross">
           <button id="fwdBtn" class="cmd dir up" type="button"><span class="arrow">↑</span><span class="word"></span></button>
-          <button id="leftBtn" class="cmd dir left" type="button"><span class="arrow">↺</span><span class="word"></span></button>
+          <button id="leftBtn" class="cmd dir left" type="button"><span class="arrow"></span><span class="word"></span></button>
           <div id="dial"></div>
-          <button id="rightBtn" class="cmd dir right" type="button"><span class="arrow">↻</span><span class="word"></span></button>
+          <button id="rightBtn" class="cmd dir right" type="button"><span class="arrow"></span><span class="word"></span></button>
           <button id="backBtn" class="cmd dir down" type="button"><span class="arrow">↓</span><span class="word"></span></button>
         </section>
         <section class="pad-row pad-pen">
@@ -65,6 +65,7 @@
           <div id="colors" class="colors"></div>
           <button id="moreColorsBtn" class="cmd quiet" type="button">🎨 more</button>
         </section>
+        <section id="padWords" class="pad-row pad-words" hidden></section>
       </div>
 
       <div id="editCard" class="edit-card" hidden>
@@ -77,10 +78,27 @@
         <div id="editBody" class="edit-body"></div>
       </div>
 
+      <div id="pickCard" class="edit-card pick-card" hidden>
+        <div class="edit-head">
+          <span>📖 New word</span>
+          <span class="spacer"></span>
+          <button id="pickCancel" class="tool" type="button">Cancel</button>
+        </div>
+        <p class="pick-hint">The chosen steps will be the new word. Tap the program to change which.</p>
+        <div class="word-form">
+          <input id="wordName" class="word-name" type="text" placeholder="NAME" aria-label="The new word's name"
+            autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="done">
+          <button id="wordTeach" class="tool go" type="button">📖 Teach it</button>
+        </div>
+        <p id="wordError" class="pick-hint word-error" role="status"></p>
+      </div>
+
       <div class="program">
         <div class="program-head">
           <span class="program-title">Program</span>
           <span class="spacer"></span>
+          <button id="repeatBtn" class="tool small wide" type="button" title="Repeat the selected steps">🔁 Repeat</button>
+          <button id="teachBtn" class="tool small wide" type="button" title="Teach the computer a new word made of the selected steps">📖 New word</button>
           <button id="undoBtn" class="tool small" type="button" title="Undo" disabled>↶</button>
           <button id="redoBtn" class="tool small" type="button" title="Redo" disabled>↷</button>
           <button id="typeBtn" class="tool small wide" type="button" title="Type the program with a keyboard">⌨ Type</button>

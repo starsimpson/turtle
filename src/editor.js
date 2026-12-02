@@ -121,13 +121,14 @@ export function targetText(target, value, original) {
 const fmt = (n) => String(Math.round(n * 10) / 10);
 
 export class Editor {
-  constructor({ words, textarea, onTap = () => {}, onType = () => {}, onFocus = () => {} }) {
+  constructor({ words, textarea, onTap = () => {}, onType = () => {}, onFocus = () => {}, onPick = () => {} }) {
     this.words = words;
     this.ta = textarea;
     this.text = '';
     this.marks = { run: null, error: null };
     this.selected = null; // start of the target being changed
     this.focus = null; // start of the instruction being looked at
+    this.picking = null; // { tree, pick } while choosing instructions
     this.onTap = onTap;
     this.typing = false;
     this.renderQueued = false;
@@ -139,6 +140,13 @@ export class Editor {
     });
 
     words.addEventListener('click', (e) => {
+      // the end of pressing and dragging to select text isn't a tap
+      if (!document.getSelection()?.isCollapsed) return;
+      if (this.picking) {
+        const el = e.target.closest('[data-s]');
+        if (el) onPick(this.picking.tree.all[Number(el.dataset.s)]);
+        return;
+      }
       const b = e.target.closest('[data-target]');
       const ins = e.target.closest('[data-instr]');
       const instr = ins ? this.instructions[Number(ins.dataset.instr)] : null;
@@ -204,6 +212,14 @@ export class Editor {
     if (start !== null) this.reveal('.focus');
   }
 
+  // Choosing instructions (to repeat, or to make a new word from).
+  // tree comes from blocks.statementTree; null ends choosing.
+  setPicking(tree, pick) {
+    this.picking = tree ? { tree, pick } : null;
+    this.render();
+    if (tree) this.reveal('.picked');
+  }
+
   setRunMark(loc) {
     this.marks.run = loc;
     this.queueRender(!!loc);
@@ -227,6 +243,8 @@ export class Editor {
 
   render() {
     if (this.typing) return;
+    this.words.classList.toggle('picking', !!this.picking);
+    if (this.picking) { this.renderPicking(); return; }
     const text = this.text;
     let tokens = [];
     try { tokens = tokenize(text); } catch { tokens = []; }
@@ -275,6 +293,35 @@ export class Editor {
     if (openI !== -1) html += '</span>';
     this.words.innerHTML = html + '\n';
     this.words.classList.toggle('empty', !text.trim());
+  }
+
+  // While choosing: every statement (REPEATs and new words too) is a
+  // tappable block, and the chosen ones are marked.
+  renderPicking() {
+    const text = this.text;
+    const { tree, pick } = this.picking;
+    const sorted = [...tree.all].sort((a, b) => a.start - b.start || b.end - a.end);
+    const stack = [];
+    let html = '';
+    let pos = 0;
+    const closeUntil = (p) => {
+      while (stack.length && stack[stack.length - 1].end <= p) {
+        const s = stack.pop();
+        html += escape(text.slice(pos, s.end)) + '</span>';
+        pos = s.end;
+      }
+    };
+    for (const s of sorted) {
+      closeUntil(s.start);
+      html += escape(text.slice(pos, s.start));
+      pos = s.start;
+      const picked = pick && s.list === pick.list && s.index >= pick.from && s.index <= pick.to;
+      html += `<span class="stmt${picked ? ' picked' : ''}" data-s="${s.id}">`;
+      stack.push(s);
+    }
+    closeUntil(Infinity);
+    html += escape(text.slice(pos));
+    this.words.innerHTML = html + '\n';
   }
 
   reveal(selector) {

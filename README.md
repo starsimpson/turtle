@@ -50,8 +50,13 @@ A hardware keyboard helps a lot: the on-screen keyboard covers half the canvas.
 - **The pad adds instructions.** Its buttons sit where they point:
   FORWARD above, BACK below, LEFT and RIGHT either side of the turning
   dial, so a child doesn't need to read them. Drag the ruler to choose a
-  distance and the dial to choose how much to turn (it shows the turn both
-  ways at once; whole turns count). A dashed ghost on the drawing shows what
+  distance and the dial to choose how much to turn (just how much; whole
+  turns count). LEFT and RIGHT each show a picture of their own turn,
+  drawn the way the turtle is facing now. On the drawing, a see-through blue
+  curved arrow round the turtle shows which way LEFT would turn it, and a
+  green one shows RIGHT.
+  Press and hold a button to see just its turn; let go to do it, or slide
+  off to change your mind. While the ruler is dragged, a dashed ghost on the drawing shows what
   will happen. Colour dots and *🎨 more* (any colour, and thickness) set the
   pen.
 - **Numbers in the program can be tapped and changed.** Tap `80` in
@@ -68,7 +73,16 @@ A hardware keyboard helps a lot: the on-screen keyboard covers half the canvas.
 - **The timeline** under the drawing goes back and forth through every step
   the turtle took (◀ ▶ for one at a time). The drawing, the turtle and the
   highlighted instruction all follow.
-- **No typing needed.** *⌨ Type* switches to a plain text box for grown-ups
+- **🔁 Repeat** wraps the selected steps in `REPEAT 2 [ ... ]` and shows
+  − / + for how many times; the drawing follows. Select the usual way (press
+  and drag) in the words or in *⌨ Type*; the selection is widened to whole
+  instructions. A tapped instruction counts as selected. Tap a `REPEAT`
+  count, then *Take away REPEAT*, to undo the idea.
+- **📖 New word** teaches the computer a word made of the selected steps.
+  Type its name (a grown-up can help). The steps move into
+  `TO NAME ... END` at the top, and the new word gets its own button on the
+  pad.
+- **No typing needed** for drawing. *⌨ Type* switches to a plain text box for grown-ups
   or a hardware keyboard.
 - **↶ / ↷** undo and redo. One drag is one undo step.
 - Errors say what's wrong in plain words and mark the spot:
@@ -134,6 +148,7 @@ SPIRAL 1
 index.html, styles.css      the page
 src/app.js                  wires buttons, editor, turtle and projects together
 src/editor.js               the program: tappable words, or a text box
+src/blocks.js               repeat, take away, teach a word: text in, text out
 src/instruments.js          dial, ruler, stepper, colour wheel, number pad
 src/geometry.js             works out the whole drawing from a program
 src/logo.js                 the language: words -> instructions (no screen here)
@@ -141,7 +156,7 @@ src/engine.js               Run / Step / Stop: feeds instructions to a device
 src/turtle.js               the on-screen turtle (a "device") and its drawing
 src/export.js               the drawing as SVG and PNG, and sharing
 src/projects.js             saving, opening, names, copies
-test/                       tests (language, geometry, editor, export)
+test/                       tests (language, geometry, editor, export, blocks)
 ```
 
 The interpreter in `logo.js` doesn't draw anything. It hands out one

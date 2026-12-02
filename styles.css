@@ -157,7 +157,7 @@ body:not([data-state="idle"]) .timeline { opacity: 0.4; pointer-events: none; }
   flex-direction: column;
   gap: 10px;
 }
-.pad[hidden], .edit-card[hidden] { display: none; }
+.pad[hidden], .edit-card[hidden], .pad-row[hidden] { display: none; }
 
 .pad-row {
   display: flex;
@@ -200,8 +200,13 @@ body:not([data-state="idle"]) .timeline { opacity: 0.4; pointer-events: none; }
 .dir .arrow { font: 700 32px/1 system-ui, sans-serif; }
 .dir .word { font-size: 13px; font-weight: 600; color: var(--muted); }
 .dir.left, .dir.right { min-height: 96px; }
-.dir.left .arrow, .dir.right .arrow { color: #1c7ed6; }
-.dir.right .arrow { color: var(--go); }
+.turn-icon { width: 76px; height: 76px; display: block; }
+.turn-icon .dial-arc { stroke-width: 7; }
+.turn-icon .dial-start { stroke-width: 3; }
+.dial.amount .dial-turtle { display: none; }
+.dial.amount .dial-arrow { display: none; }
+.dial.amount .dial-wedge { fill: rgba(34, 34, 34, 0.08); }
+.dial.amount .dial-arc, .dial.amount .dial-fullturn { stroke: #8a8577; }
 .pad-cross .dial-svg { width: 130px; height: 130px; }
 .pad-cross .dial-value { min-height: 30px; }
 .pad-buttons { display: flex; gap: 8px; flex: 1; }
@@ -396,7 +401,8 @@ body:not([data-state="idle"]) .pad button { opacity: 0.4; pointer-events: none; 
 
 .program { flex: 1; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
 .program-head { display: flex; align-items: center; gap: 6px; }
-.program-title { font-weight: 600; color: var(--muted); font-size: 15px; }
+.program-title { display: none; }
+.program-head .tool.small { padding: 0 8px; }
 
 .editor {
   position: relative;
@@ -609,3 +615,31 @@ dialog::backdrop { background: rgba(30, 30, 30, 0.35); }
 .share-option { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 15px; }
 .share-option input { width: 22px; height: 22px; }
 .share-status { color: var(--muted); font-size: 14px; min-height: 1.2em; }
+
+/* ---- choosing steps: repeat them, or teach a new word ---- */
+
+.words.picking .stmt { border-radius: 6px; cursor: pointer; box-shadow: inset 0 -2px 0 #e3e0d6; }
+.words.picking .stmt .stmt { box-shadow: none; }
+.words.picking .stmt.picked { background: #e7f0ff; box-shadow: 0 0 0 3px #e7f0ff; outline: 2px solid #4c8bf5; outline-offset: 1px; }
+.pick-card { border-color: #4c8bf5; }
+.pick-hint { margin: 0; font-size: 15px; color: var(--muted); }
+.word-form { display: flex; gap: 8px; }
+.word-name {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  padding: 0 12px;
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  font: 700 24px var(--mono);
+  text-transform: uppercase;
+}
+.word-name:focus { border-color: #4c8bf5; outline: none; }
+.word-error { color: #c92a2a; min-height: 1.2em; }
+.words { -webkit-user-select: text; user-select: text; }
+.words .tap { -webkit-user-select: text; user-select: text; }
+.pad-words { flex-wrap: wrap; }
+.pad-words .cmd { flex: 0 0 auto; padding: 0 14px; }
+.pad-words .label { font-size: 13px; color: var(--muted); }
+.edit-body.count { flex-direction: column; align-items: center; }
+.edit-extra { display: flex; justify-content: center; padding-top: 6px; }

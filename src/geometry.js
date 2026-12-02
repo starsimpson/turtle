@@ -147,7 +147,7 @@ export function trace(source, { maxSteps = 300000, maxMs = Infinity, random } = 
         case 'SETPENSIZE': st.size = v; break;
         default: throw new Error(`no geometry for ${step.op}`);
       }
-      result.steps.push({ op: step.op, args: step.args, loc: step.loc, after: { ...st } });
+      result.steps.push({ op: step.op, args: step.args, loc: step.loc, root: step.root, after: { ...st } });
     }
   } catch (e) {
     if (!(e instanceof LogoError)) throw e;

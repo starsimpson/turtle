@@ -45,7 +45,7 @@ export class Engine {
     if (this.state !== 'idle') return false;
     let program;
     try {
-      program = parse(source);
+      program = typeof source === 'string' ? parse(source) : source; // or already parsed
     } catch (e) {
       this.report(e, offset);
       return false;

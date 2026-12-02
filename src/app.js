@@ -8,8 +8,10 @@ import { VirtualTurtle, CanvasView, COLORS } from './turtle.js';
 import { Engine } from './engine.js';
 import { Editor, targetText } from './editor.js';
 import { trace, seededRandom, partial, instancesOf, stateBefore, DEFAULT_SAT, DEFAULT_LIGHT } from './geometry.js';
-import { AngleDial, Ruler, Stepper, ColorPicker } from './instruments.js';
+import { AngleDial, Ruler, Stepper, ColorPicker, TurnIcon } from './instruments.js';
 import * as projects from './projects.js';
+import { parse } from './logo.js';
+import * as blocks from './blocks.js';
 import { toSVG, toPNG, toCanvas, fileName, shareFiles } from './export.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -22,13 +24,20 @@ const editor = new Editor({
   words: $('#words'),
   textarea: $('#code'),
   onTap: (target, instr) => {
+    selection = null;
     beginEdit(target);
     setFocus(instr ? instr.start : null);
   },
   onFocus: (instr) => {
+    selection = null;
     endEdit();
     // tapping the instruction that's already chosen lets it go
     setFocus(instr && instr.start !== focusStart ? instr.start : null);
+  },
+  onPick: (stmt) => {
+    if (!picking) return;
+    picking.pick = blocks.updatePick(picking.tree, picking.pick, stmt);
+    updatePicking();
   },
   onType: () => {
     if (focusStart !== null) setFocus(null);
@@ -47,6 +56,8 @@ let seed = 1; // for RANDOM; Run picks a new one
 let lastTrace = null; // the whole drawing, worked out from the program
 let focusStart = null; // the instruction being looked at (where it starts in the text)
 let timePos = null; // how many steps in we're looking, or null for the end
+let editing = null; // { target } being changed with an instrument
+let picking = null; // { tree, pick } while naming a new word
 
 // ---------------------------------------------------------------------------
 // Messages
@@ -85,9 +96,11 @@ function scheduleRender() {
   });
 }
 
-function renderNow() {
+// Draw the program (or, while choosing steps, what it would become).
+function renderNow(source = editor.value) {
   if (engine.state !== 'idle') return;
-  const r = trace(editor.value, { maxMs: 150, random: seededRandom(seed) });
+  const r = trace(source, { maxMs: 150, random: seededRandom(seed) });
+  if (source === editor.value) updatePadWords();
   clearTimeout(errorTimer);
   if (r.parseError) {
     // Keep the last good picture. While someone is typing, wait for them to
@@ -139,7 +152,7 @@ function applyFocus() {
 }
 
 view.onTap = (x, y) => {
-  if (engine.state !== 'idle' || !lastTrace) return;
+  if (engine.state !== 'idle' || !lastTrace || picking) return;
   const i = view.hitTest(x, y);
   endEdit();
   if (i === -1) { setFocus(null); return; }
@@ -171,6 +184,7 @@ function showTime() {
   $('#timeline').classList.toggle('scrubbing', timePos !== null);
   $('#timeline').hidden = n === 0;
   applyFocus();
+  updateTurnPreview();
 }
 
 function goTo(k) {
@@ -215,6 +229,7 @@ function remember() {
 
 function undo() {
   if (!history.past.length || engine.state !== 'idle') return;
+  cancelPicking();
   endEdit();
   history.future.push(editor.value);
   resetLooking();
@@ -224,6 +239,7 @@ function undo() {
 
 function redo() {
   if (!history.future.length || engine.state !== 'idle') return;
+  cancelPicking();
   endEdit();
   history.past.push(editor.value);
   resetLooking();
@@ -245,6 +261,7 @@ $('#redoBtn').addEventListener('click', redo);
 async function runProgram() {
   if (engine.state === 'paused') return engine.resume();
   if (engine.state !== 'idle') return;
+  cancelPicking();
   endEdit();
   resetLooking();
   clearMessage();
@@ -257,6 +274,7 @@ async function runProgram() {
 function stepProgram() {
   if (engine.state === 'paused') return engine.step();
   if (engine.state !== 'idle') return;
+  cancelPicking();
   endEdit();
   resetLooking();
   clearMessage();
@@ -270,6 +288,7 @@ let padQueue = Promise.resolve();
 function doCommand(lineOrFn) {
   padQueue = padQueue.then(async () => {
     if (engine.state !== 'idle') return;
+    cancelPicking();
     endEdit();
     const line = typeof lineOrFn === 'function' ? lineOrFn() : lineOrFn;
     if (!line) return;
@@ -280,7 +299,15 @@ function doCommand(lineOrFn) {
     const offset = editor.appendLine(line);
     saveSoon();
     updateUndoButtons();
-    await engine.run(line, { fresh: false, offset });
+    // Run just the new line, but knowing the whole program's new words.
+    let program = line;
+    let at = offset;
+    try {
+      const whole = parse(editor.value);
+      program = { body: whole.body.filter((st) => st.loc.start >= offset), procs: whole.procs };
+      at = 0;
+    } catch { /* a mistake elsewhere: run the line on its own */ }
+    await engine.run(program, { fresh: false, offset: at });
     renderNow();
     saveThumb();
   });
@@ -296,7 +323,10 @@ function updateButtons(state) {
   $('#projectsBtn').disabled = !idle;
   $('#shareBtn').disabled = !idle;
   $('#typeBtn').disabled = !idle;
+  $('#repeatBtn').disabled = !idle;
+  $('#teachBtn').disabled = !idle;
   document.body.dataset.state = state;
+  updateTurnPreview();
 }
 
 $('#runBtn').addEventListener('click', runProgram);
@@ -337,22 +367,43 @@ const ruler = new Ruler($('#ruler'), {
   },
 });
 
-// On the pad the dial says how much to turn; LEFT and RIGHT sit either side.
+// On the pad the dial only says how much to turn. LEFT and RIGHT sit either
+// side, each showing its own way round.
 const dial = new AngleDial($('#dial'), {
   value: turnBy,
-  mirror: true,
-  onInput: (v, phase) => {
+  amount: true,
+  onInput: (v) => {
     turnBy = v;
     updatePadLabels();
-    ghost({ turn: v, mirror: true }, phase);
   },
 });
+const leftIcon = new TurnIcon($('#leftBtn .arrow'), -1);
+const rightIcon = new TurnIcon($('#rightBtn .arrow'), 1);
 
 function updatePadLabels() {
   $('#fwdBtn .word').textContent = `FORWARD ${moveBy}`;
   $('#backBtn .word').textContent = `BACK ${moveBy}`;
   $('#leftBtn .word').textContent = `LEFT ${turnBy}`;
   $('#rightBtn .word').textContent = `RIGHT ${turnBy}`;
+  updateTurnPreview();
+}
+
+// Which way LEFT and RIGHT would turn the turtle from where it is now, shown
+// on the drawing (a see-through blue and green turtle) and on the buttons.
+// Pressing and holding a button shows just its own turn; let go to do it,
+// or slide off the button to change your mind.
+let turnPressed = 0;
+function updateTurnPreview() {
+  const show = engine.state === 'idle' && timePos === null && !editing && !picking;
+  view.setTurnPreview(show ? { amount: turnBy, pressed: turnPressed } : null);
+  leftIcon.set(turnBy, turtle.heading);
+  rightIcon.set(turnBy, turtle.heading);
+}
+for (const [id, sign] of [['#leftBtn', -1], ['#rightBtn', 1]]) {
+  const btn = $(id);
+  btn.addEventListener('pointerdown', () => { turnPressed = sign; updateTurnPreview(); });
+  const letGo = () => { if (turnPressed === sign) { turnPressed = 0; updateTurnPreview(); } };
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) btn.addEventListener(ev, letGo);
 }
 updatePadLabels();
 
@@ -408,7 +459,6 @@ $('#penUse').addEventListener('click', () => {
 // Changing a number (or colour) that's already in the program.
 // Tap it in the words, and the right instrument appears in place of the pad.
 
-let editing = null; // { target } being changed
 
 function beginEdit(target) {
   if (engine.state !== 'idle') return;
@@ -417,6 +467,7 @@ function beginEdit(target) {
   editor.select(target.start);
   $('#pad').hidden = true;
   $('#editCard').hidden = false;
+  updateTurnPreview();
   const body = $('#editBody');
   body.innerHTML = '';
   body.className = `edit-body ${target.kind}`;
@@ -437,6 +488,18 @@ function beginEdit(target) {
     case 'color': new ColorPicker(holder, { value: t.value, size: turtle.size, onInput }); break;
     default:
       new Stepper(holder, { value: t.value, integer: t.integer, title: 'Number', onInput });
+  }
+  if (t.kind === 'count') {
+    // a way back out of a REPEAT
+    const extra = document.createElement('div');
+    extra.className = 'edit-extra';
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'tool';
+    b.textContent = 'Take away REPEAT';
+    b.addEventListener('click', () => unwrapAt(t.start));
+    extra.appendChild(b);
+    body.appendChild(extra);
   }
   showEditWhat();
 }
@@ -477,9 +540,213 @@ function endEdit() {
   $('#pad').hidden = false;
   $('#editCard').hidden = true;
   $('#editBody').innerHTML = '';
+  updateTurnPreview();
 }
 
 $('#editDone').addEventListener('click', endEdit);
+
+// ---------------------------------------------------------------------------
+// Repeating, and teaching a new word, start from steps selected in the
+// program: select text the usual way (press and drag), in the words or in
+// ⌨ Type. A selection is widened to whole instructions. An instruction
+// that's been tapped counts as selected too.
+
+// Tapping a button can clear the selection on an iPad, so the last one made
+// in the program is remembered as it's made.
+let selection = null; // { start, end, text }
+
+document.addEventListener('selectionchange', () => {
+  if (editor.typing) return; // the text box keeps its own
+  const sel = document.getSelection();
+  if (!sel || sel.isCollapsed || !sel.rangeCount) return;
+  const words = $('#words');
+  const r = sel.getRangeAt(0);
+  if (!words.contains(r.startContainer) || !words.contains(r.endContainer)) return;
+  selection = {
+    start: offsetIn(words, r.startContainer, r.startOffset),
+    end: offsetIn(words, r.endContainer, r.endOffset),
+    text: editor.value,
+  };
+});
+
+// Where a place in the words view is in the program text.
+function offsetIn(root, node, offset) {
+  const r = document.createRange();
+  r.setStart(root, 0);
+  r.setEnd(node, offset);
+  return r.toString().length;
+}
+
+function forgetSelection() {
+  selection = null;
+  document.getSelection()?.removeAllRanges();
+}
+
+// The whole instructions selected: { tree, pick, start, end }, or null
+// (after saying what to do).
+function selectedSteps() {
+  const text = editor.value;
+  const tree = blocks.statementTree(text);
+  if (!tree) { showNote('First fix the 🤔 in the program.'); return null; }
+  let sel = selection && selection.text === text ? selection : null;
+  if (editor.typing) {
+    const ta = $('#code');
+    sel = ta.selectionEnd > ta.selectionStart ? { start: ta.selectionStart, end: ta.selectionEnd } : null;
+  }
+  let pick = sel && blocks.pickFromSelection(tree, text, sel.start, sel.end);
+  if (!pick && focusStart !== null) {
+    const s = blocks.statementAt(tree, focusStart);
+    if (s) pick = { list: s.list, from: s.index, to: s.index };
+  }
+  if (!pick) {
+    showNote('First select some of the program: press on it and drag.');
+    return null;
+  }
+  return { tree, pick, ...blocks.pickRange(tree, pick) };
+}
+
+// 🔁 Repeat: wrap the selected steps in REPEAT 2 [ ... ], then show the
+// − / + for how many times, so the drawing changes as it's chosen.
+function repeatSelection() {
+  if (engine.state !== 'idle') return;
+  cancelPicking();
+  endEdit();
+  const chosen = selectedSteps();
+  if (!chosen) return;
+  if (editor.typing) typeBtn.click();
+  forgetSelection();
+  const r = blocks.wrapInRepeat(editor.value, chosen.start, chosen.end, 2);
+  reshape(r.text);
+  const target = editor.targets.find((t) => t.kind === 'count' && t.start === r.count.start);
+  if (target) {
+    beginEdit(target);
+    setFocus(null);
+  }
+}
+
+// 📖 New word: the selected steps become TO NAME ... END, with the name typed.
+function startWord() {
+  if (engine.state !== 'idle') return;
+  if (picking) { cancelPicking(); return; } // the button again puts it away
+  endEdit();
+  const chosen = selectedSteps();
+  if (!chosen) return;
+  if (editor.typing) typeBtn.click();
+  forgetSelection();
+  timePos = null;
+  setFocus(null);
+  clearMessage();
+  picking = { tree: chosen.tree, pick: chosen.pick };
+  $('#pad').hidden = true;
+  $('#pickCard').hidden = false;
+  $('#teachBtn').setAttribute('aria-pressed', 'true');
+  $('#wordName').value = '';
+  $('#wordError').textContent = '';
+  updatePicking();
+  $('#wordName').focus();
+}
+
+// Show the chosen steps in the words, and in the drawing.
+function updatePicking() {
+  const { tree, pick } = picking;
+  editor.setPicking(tree, pick);
+  const { start, end } = blocks.pickRange(tree, pick);
+  renderNow();
+  highlightRange(start, end);
+}
+
+// Did this step come from text[a, b)? Either it's written there, or it's
+// inside a new word that's used there.
+const stepIn = (s, a, b) => (s.loc.start >= a && s.loc.start < b)
+  || (s.root && s.root.start >= a && s.root.start < b);
+
+function highlightRange(a, b) {
+  if (!lastTrace) return;
+  const steps = new Set();
+  lastTrace.steps.forEach((s, i) => { if (stepIn(s, a, b)) steps.add(i); });
+  view.setFocus(steps.size ? { steps, turns: [], moves: [], ghost: null } : null);
+}
+
+function stopPicking() {
+  picking = null;
+  editor.setPicking(null);
+  $('#wordName').blur();
+  $('#pickCard').hidden = true;
+  $('#pad').hidden = false;
+  $('#teachBtn').setAttribute('aria-pressed', 'false');
+}
+
+function cancelPicking() {
+  if (!picking) return;
+  stopPicking();
+  renderNow();
+}
+
+function finishWord() {
+  if (!picking) return;
+  const name = $('#wordName').value.trim().toUpperCase();
+  const taken = new Set(blocks.taughtWords(editor.value).map((w) => w.name));
+  const problem = blocks.checkName(name, taken);
+  if (problem) {
+    $('#wordError').textContent = problem;
+    $('#wordName').focus();
+    return;
+  }
+  const { start, end } = blocks.pickRange(picking.tree, picking.pick);
+  reshape(blocks.teachWord(editor.value, start, end, name));
+  if (!message.textContent) showNote(`📖 Now the computer knows ${name}. It's on the buttons too.`);
+}
+
+// The program becomes new text, as one undo step.
+function reshape(text) {
+  remember();
+  stopPicking();
+  resetLooking();
+  editor.value = text;
+  saveSoon();
+  updateUndoButtons();
+  renderNow();
+}
+
+function unwrapAt(pos) {
+  const tree = blocks.statementTree(editor.value);
+  const rep = tree && tree.all.find((s) => s.kind === 'repeat' && s.start <= pos && pos < s.open);
+  if (!rep) return;
+  endEdit();
+  reshape(blocks.unwrapRepeat(editor.value, rep));
+}
+
+// Buttons that act on the selection mustn't take it away when pressed.
+for (const id of ['#repeatBtn', '#teachBtn']) {
+  $(id).addEventListener('pointerdown', (e) => e.preventDefault());
+}
+$('#repeatBtn').addEventListener('click', repeatSelection);
+$('#teachBtn').addEventListener('click', startWord);
+$('#pickCancel').addEventListener('click', cancelPicking);
+$('#wordTeach').addEventListener('click', finishWord);
+$('#wordName').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); finishWord(); } });
+$('#wordName').addEventListener('input', () => { $('#wordError').textContent = ''; });
+
+// New words the program has taught get their own buttons on the pad.
+let padWordsKey = null;
+function updatePadWords() {
+  const words = blocks.taughtWords(editor.value);
+  const key = words.map((w) => `${w.name}:${w.params.length}`).join(' ');
+  if (key === padWordsKey) return;
+  padWordsKey = key;
+  const row = $('#padWords');
+  row.innerHTML = '';
+  row.hidden = !words.length;
+  for (const w of words) {
+    const line = [w.name, ...w.params.map(() => '50')].join(' ');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'cmd';
+    b.textContent = `📖 ${line}`;
+    b.addEventListener('click', () => doCommand(line));
+    row.appendChild(b);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Typing (for grown-ups, or with a hardware keyboard)
@@ -492,6 +759,7 @@ typeBtn.addEventListener('click', () => {
     typingPause = false;
     renderNow();
   } else {
+    cancelPicking();
     endEdit();
     resetLooking();
     remember();
@@ -567,6 +835,7 @@ document.addEventListener('pointerup', () => { if (project) saveThumbSoon(); });
 
 function openProject(p) {
   engine.stop();
+  cancelPicking();
   endEdit();
   if (editor.typing) typeBtn.click();
   saveNow();

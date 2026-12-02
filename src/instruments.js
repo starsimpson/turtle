@@ -49,16 +49,16 @@ export function snapAngle(raw, tolerance = 4) {
 }
 
 export class AngleDial {
-  // mirror: true shows the turn both ways at once (right on the right side,
-  // left on the left side) and the value is just how much, never negative.
-  // That's for the pad, where LEFT and RIGHT buttons sit either side.
-  constructor(el, { value = 90, mirror = false, onInput = () => {} } = {}) {
+  // amount: true makes it just "how much", with no direction: a plain slice,
+  // never negative. That's for the pad, where the LEFT and RIGHT buttons
+  // either side each show their own way of turning (see TurnIcon).
+  constructor(el, { value = 90, amount = false, onInput = () => {} } = {}) {
     this.el = el;
-    this.mirror = mirror;
-    this.value = mirror ? Math.abs(value) : value;
+    this.amount = amount; // the value is a size, not signed
+    this.value = amount ? Math.abs(value) : value;
     this.onInput = onInput;
     el.classList.add('dial');
-    el.classList.toggle('mirror', mirror);
+    el.classList.toggle('amount', amount);
 
     const svg = svgEl('svg', { viewBox: '-100 -100 200 200', class: 'dial-svg' }, el);
     this.svg = svg;
@@ -76,7 +76,7 @@ export class AngleDial {
       arc: svgEl('path', { class: `dial-arc ${cls}` }, svg),
       arrow: svgEl('path', { class: `dial-arrow ${cls}` }, svg),
     });
-    this.sides = mirror ? [side('right'), side('left')] : [side('')];
+    this.sides = [side('')];
     const [sx, sy] = polar(0, 84);
     svgEl('line', { x1: 0, y1: 0, x2: sx, y2: sy, class: 'dial-start' }, svg);
     this.rays = this.sides.map(() => svgEl('line', { x1: 0, y1: 0, class: 'dial-ray' }, svg));
@@ -108,7 +108,7 @@ export class AngleDial {
   }
 
   set(v) {
-    this.value = this.mirror ? Math.abs(v) : v;
+    this.value = this.amount ? Math.abs(v) : v;
     this.render();
   }
 
@@ -124,7 +124,7 @@ export class AngleDial {
       svgEl('circle', { r: R - 8 * (i + 1), class: 'dial-fullturn' }, this.turnsGroup);
     }
 
-    const signs = this.mirror ? [1, -1] : [v < 0 ? -1 : 1];
+    const signs = [v < 0 ? -1 : 1];
     signs.forEach((sign, k) => {
       const els = this.sides[k];
       const end = sign * rem;
@@ -150,11 +150,11 @@ export class AngleDial {
       this.handles[k].setAttribute('cx', hx);
       this.handles[k].setAttribute('cy', hy);
     });
-    this.el.classList.toggle('left', !this.mirror && v < 0);
+    this.el.classList.toggle('left', !this.amount && v < 0);
 
     let extra = '';
     if (turns > 0) extra = rem ? `${plural(turns, 'whole turn')} and ${Math.round(rem)}°` : plural(turns, 'whole turn');
-    const dir = this.mirror ? '' : (v < 0 ? '↺ left' : '↻ right');
+    const dir = this.amount ? '' : (v < 0 ? '↺ left' : '↻ right');
     const sub = [dir, extra].filter(Boolean).join(' · ');
     this.label.innerHTML = `<b>${Math.round(a)}°</b>${sub ? `<span>${sub}</span>` : ''}`;
   }
@@ -172,9 +172,8 @@ export class AngleDial {
     svg.addEventListener('pointerdown', (e) => {
       svg.setPointerCapture(e.pointerId);
       const phi = angleAt(e);
-      // jump to the touched angle, choosing the version nearest the current
-      // value (in mirror mode, on whichever side was touched)
-      const from = this.mirror ? (phi < 0 ? -this.value : this.value) : this.value;
+      // jump to the touched angle, choosing the version nearest the current value
+      const from = this.value;
       raw = from + wrap180(phi - from);
       last = phi;
       this.onInput(this.value, 'start');
@@ -198,10 +197,59 @@ export class AngleDial {
 
   update(raw) {
     let v = snapAngle(raw);
-    if (this.mirror) v = Math.abs(v);
+    if (this.amount) v = Math.max(0, v);
     if (v === this.value) return;
     this.set(v);
     this.onInput(v, 'input');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// TurnIcon. A small picture for a LEFT or RIGHT button: the turtle, facing
+// the way it's facing on the drawing, and an arrow curving round the way it
+// will turn, as far as it will turn.
+
+export class TurnIcon {
+  constructor(el, sign) {
+    this.sign = sign;
+    const cls = sign < 0 ? 'left' : '';
+    const root = svgEl('svg', { viewBox: '-50 -50 100 100', class: `turn-icon ${cls}`, 'aria-hidden': 'true' }, el);
+    // everything turns with the turtle, so the arrow curves the way it
+    // really will on the drawing
+    const svg = svgEl('g', {}, root);
+    this.g = svg;
+    const [sx, sy] = polar(0, 44);
+    svgEl('line', { x1: 0, y1: 0, x2: sx, y2: sy, class: 'dial-start' }, svg);
+    this.wedge = svgEl('path', { class: `dial-wedge ${cls}` }, svg);
+    this.full = svgEl('circle', { r: 36, class: `dial-fullturn ${cls}` }, svg);
+    this.arc = svgEl('path', { class: `dial-arc ${cls}` }, svg);
+    this.arrow = svgEl('path', { class: `dial-arrow ${cls}` }, svg);
+    this.turtle = svgEl('g', { class: 'dial-turtle' }, svg);
+    svgEl('ellipse', { cx: 0, cy: -11, rx: 4, ry: 5 }, this.turtle);
+    svgEl('ellipse', { cx: 0, cy: 1, rx: 8, ry: 10 }, this.turtle);
+  }
+
+  set(amount, heading = 0) {
+    this.g.setAttribute('transform', `rotate(${heading})`);
+    const R = 36;
+    const sign = this.sign;
+    const rem = amount % 360;
+    this.full.style.display = amount >= 360 ? '' : 'none';
+    const end = sign * rem;
+    const [ex, ey] = polar(end, R);
+    const large = rem > 180 ? 1 : 0;
+    const sweep = sign > 0 ? 1 : 0;
+    if (rem > 0.01) {
+      this.arc.setAttribute('d', `M 0 ${-R} A ${R} ${R} 0 ${large} ${sweep} ${ex} ${ey}`);
+      this.wedge.setAttribute('d', `M 0 0 L 0 ${-R} A ${R} ${R} 0 ${large} ${sweep} ${ex} ${ey} Z`);
+      const [tx, ty] = polar(end + sign * 90, 12);
+      const [lx, ly] = polar(end, 7);
+      this.arrow.setAttribute('d', `M ${ex + tx} ${ey + ty} L ${ex + lx} ${ey + ly} L ${ex - lx} ${ey - ly} Z`);
+    } else {
+      for (const p of [this.arc, this.wedge, this.arrow]) p.setAttribute('d', '');
+    }
+    // the turtle faces the way it will end up
+    this.turtle.setAttribute('transform', `rotate(${end})`);
   }
 }
 

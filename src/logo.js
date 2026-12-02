@@ -156,9 +156,10 @@ export function parse(src) {
     while (!(peek().type === 'word' && peek().name === 'END')) {
       body.push(parseStatement());
     }
-    next(); // END
+    const endTok = next(); // END
     proc.body = body;
     proc.loc = span(toTok, nameTok);
+    proc.full = span(toTok, endTok); // the whole TO ... END
   }
 
   function parseStatement() {
@@ -236,7 +237,7 @@ export function parse(src) {
       }
       body.push(parseStatement());
     }
-    return { k: 'repeat', count, body, loc: span(rep, open) };
+    return { k: 'repeat', count, body, loc: span(rep, open), full: span(rep, last()) };
   }
 
   function parseColor(cmdTok) {
@@ -421,7 +422,7 @@ export function* run(program, { random = Math.random } = {}) {
   function* runStatement(s, scope, depth) {
     if (s.k === 'prim') {
       const args = s.args.map((a) => evaluate(a, scope));
-      yield { op: s.op, args, loc: s.loc };
+      yield { op: s.op, args, loc: s.loc, root };
     } else if (s.k === 'repeat') {
       const n = evaluate(s.count, scope);
       if (typeof n !== 'number' || n < 0) {
@@ -471,7 +472,13 @@ export function* run(program, { random = Math.random } = {}) {
     return frame;
   }
 
-  yield* runBlock(program.body, global, 0);
+  // root: the statement in the main program that's running, so a step
+  // inside a new word can be traced back to where the word was used.
+  let root = null;
+  for (const s of program.body) {
+    root = s.full || s.loc;
+    yield* runStatement(s, global, 0);
+  }
 }
 
 // Convenience for tests and tools: run everything and collect instructions.

@@ -149,6 +149,12 @@ export class VirtualTurtle {
 // ---------------------------------------------------------------------------
 // Drawing on three stacked canvases: grid, picture, turtle.
 
+const TINTS = {
+  turtle: { legs: '#8bc34a', shell: '#4caf50', edge: '#1e5631', lines: 'rgba(30, 86, 49, 0.55)' },
+  left: { legs: '#a5d8ff', shell: '#4dabf7', edge: '#1864ab', lines: 'rgba(24, 100, 171, 0.55)' },
+  right: { legs: '#b2f2bb', shell: '#51cf66', edge: '#2b8a3e', lines: 'rgba(43, 138, 62, 0.55)' },
+};
+
 export class CanvasView {
   constructor(container) {
     this.container = container;
@@ -309,6 +315,57 @@ export class CanvasView {
     ctx.restore();
   }
 
+  // Which way LEFT and RIGHT would turn the turtle from where it is now:
+  // a see-through curved arrow for each, blue for LEFT and green for RIGHT.
+  // { amount, pressed: -1 | 0 | 1 }, or null. While a button is held down
+  // its own arrow stands out.
+  setTurnPreview(preview) {
+    this.turnPreview = preview;
+    this.drawTurtle();
+  }
+
+  drawTurnPreview(ctx) {
+    const t = this.turtle;
+    const p = this.turnPreview;
+    if (!t || !p || !t.visible || !(p.amount > 0)) return;
+    const x = this.sx(t.x);
+    const y = this.sy(t.y);
+    for (const sign of [-1, 1]) {
+      const strong = p.pressed === sign;
+      const alpha = strong ? 0.95 : p.pressed ? 0.12 : 0.5;
+      const color = sign < 0 ? '28, 126, 214' : '47, 158, 68';
+      const by = sign * Math.min(p.amount, 359);
+      const a0 = ((t.heading - 90) * Math.PI) / 180;
+      const a1 = ((t.heading + by - 90) * Math.PI) / 180;
+      const r = 48;
+      // stop the arc short of the end, so the arrowhead finishes it
+      const tip = a1;
+      const stop = a1 - (sign * 14) / r;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = `rgb(${color})`;
+      ctx.fillStyle = `rgb(${color})`;
+      ctx.lineWidth = strong ? 7 : 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(x, y, r, a0, stop, sign < 0);
+      ctx.stroke();
+      const ex = x + r * Math.cos(tip);
+      const ey = y + r * Math.sin(tip);
+      const back = tip - (sign * 18) / r; // a point back along the arc
+      const bx = x + r * Math.cos(back);
+      const by2 = y + r * Math.sin(back);
+      const nx = Math.cos(back), ny = Math.sin(back); // outward from the middle
+      ctx.beginPath();
+      ctx.moveTo(ex, ey);
+      ctx.lineTo(bx + 10 * nx, by2 + 10 * ny);
+      ctx.lineTo(bx - 10 * nx, by2 - 10 * ny);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   // Show what one instruction did, everywhere it ran:
   //   steps: Set of step numbers whose lines light up
   //   turns: [{ x, y, from, by }] arcs at the corners where it turned
@@ -373,6 +430,7 @@ export class CanvasView {
     const t = this.turtle;
     this.drawFocusMarks(ctx);
     this.drawGhost(ctx);
+    this.drawTurnPreview(ctx);
     if (!t || !t.visible) return;
     this.drawTurtleShape(ctx, t, 1);
 
@@ -395,16 +453,18 @@ export class CanvasView {
   }
 
   // The turtle, pointing along `heading`, about 40px long whatever the zoom.
-  drawTurtleShape(ctx, { x, y, heading }, alpha) {
+  // tint: 'left' (blue) or 'right' (green) for the turn previews.
+  drawTurtleShape(ctx, { x, y, heading }, alpha, tint) {
+    const c = TINTS[tint] || TINTS.turtle;
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.translate(this.sx(x), this.sy(y));
     ctx.rotate((heading * Math.PI) / 180);
     ctx.lineWidth = 2;
-    ctx.strokeStyle = '#1e5631';
+    ctx.strokeStyle = c.edge;
 
     // legs
-    ctx.fillStyle = '#8bc34a';
+    ctx.fillStyle = c.legs;
     for (const [lx, ly] of [[-13, -8], [13, -8], [-12, 10], [12, 10]]) {
       ctx.beginPath();
       ctx.ellipse(lx, ly, 5, 4, 0, 0, Math.PI * 2);
@@ -423,18 +483,18 @@ export class CanvasView {
     ctx.ellipse(0, -19, 6, 7, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = '#1e5631';
+    ctx.fillStyle = c.edge;
     ctx.beginPath();
     ctx.arc(-2.5, -21, 1.3, 0, Math.PI * 2);
     ctx.arc(2.5, -21, 1.3, 0, Math.PI * 2);
     ctx.fill();
     // shell
-    ctx.fillStyle = '#4caf50';
+    ctx.fillStyle = c.shell;
     ctx.beginPath();
     ctx.ellipse(0, 1, 12, 15, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(30, 86, 49, 0.55)';
+    ctx.strokeStyle = c.lines;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(0, -14); ctx.lineTo(0, 16);
