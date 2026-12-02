@@ -3,7 +3,7 @@
 // tells the editor which one is happening, and handles Run / Step / Stop.
 
 import { parse, run, LogoError } from './logo.js';
-import { COLORS } from './turtle.js';
+import { checkArgs } from './geometry.js';
 
 export const SPEEDS = {
   slow: { move: 120, turn: 180, pause: 180 },
@@ -41,7 +41,7 @@ export class Engine {
   //   offset:  where this source starts in the editor (for highlighting)
   //   speed:   override the speed setting
   //   timeLimit: give up after this many ms (used when opening a project)
-  async run(source, { fresh = true, paused = false, offset = 0, speed, timeLimit = Infinity } = {}) {
+  async run(source, { fresh = true, paused = false, offset = 0, speed, timeLimit = Infinity, random } = {}) {
     if (this.state !== 'idle') return false;
     let program;
     try {
@@ -58,7 +58,7 @@ export class Engine {
     if (fresh) device.reset();
     this.setState(paused ? 'paused' : 'running');
 
-    const gen = run(program);
+    const gen = run(program, { random });
     const started = performance.now();
     let frameStart = performance.now();
     let finished = false;
@@ -77,7 +77,7 @@ export class Engine {
             this.stepWaiter = null;
             if (id !== this.runId) break;
           }
-          await this.perform(step, offset);
+          await this.perform(step);
           if (id !== this.runId) break;
           if (sp.pause && this.state === 'running') await sleep(sp.pause);
         }
@@ -100,35 +100,22 @@ export class Engine {
     return finished;
   }
 
-  async perform(step, offset) {
+  async perform(step) {
     const d = this.device;
-    const [a] = step.args;
-    const needNumber = (name) => {
-      if (typeof a !== 'number') throw new LogoError(`${name} needs a number.`, step.loc);
-    };
+    const v = checkArgs(step); // the same meaning the drawing uses
     switch (step.op) {
-      case 'FORWARD': needNumber('FORWARD'); return d.forward(a);
-      case 'BACK': needNumber('BACK'); return d.forward(-a);
-      case 'RIGHT': needNumber('RIGHT'); return d.turn(a);
-      case 'LEFT': needNumber('LEFT'); return d.turn(-a);
+      case 'FORWARD': return d.forward(v);
+      case 'BACK': return d.forward(-v);
+      case 'RIGHT': return d.turn(v);
+      case 'LEFT': return d.turn(-v);
       case 'PENUP': return d.setPen(false);
       case 'PENDOWN': return d.setPen(true);
       case 'CLEARSCREEN': return d.clear();
       case 'HOME': return d.home();
       case 'HIDETURTLE': return d.setVisible(false);
       case 'SHOWTURTLE': return d.setVisible(true);
-      case 'SETPENSIZE':
-        needNumber('SETPENSIZE');
-        if (a <= 0) throw new LogoError('SETPENSIZE needs a number bigger than 0.', step.loc);
-        return d.setSize(a);
-      case 'SETPENCOLOR': {
-        const color = COLORS[String(a).toLowerCase()];
-        if (!color) {
-          const names = Object.keys(COLORS).filter((c) => c !== 'grey').join(', ');
-          throw new LogoError(`I don't know the color ${a}. I know ${names}.`, step.loc);
-        }
-        return d.setColor(color);
-      }
+      case 'SETPENSIZE': return d.setSize(v);
+      case 'SETPENCOLOR': return d.setColor(v);
     }
     throw new Error(`no device action for ${step.op}`);
   }

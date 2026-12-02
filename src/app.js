@@ -1,71 +1,183 @@
-// Wires the page together: buttons, editor, turtle, engine, projects.
+// Wires the page together: pad, instruments, program, turtle, projects.
+//
+// The program text is the truth. The picture is worked out from it whenever
+// it changes (geometry.trace), so it always matches the words. Run and Step
+// replay it with the turtle moving, for watching it happen.
 
 import { VirtualTurtle, CanvasView, COLORS } from './turtle.js';
 import { Engine } from './engine.js';
-import { Editor } from './editor.js';
+import { Editor, targetText } from './editor.js';
+import { trace, seededRandom, DEFAULT_SAT, DEFAULT_LIGHT } from './geometry.js';
+import { AngleDial, Ruler, Stepper, ColorPicker } from './instruments.js';
 import * as projects from './projects.js';
 
 const $ = (sel) => document.querySelector(sel);
 
 const view = new CanvasView($('#stage'));
 const turtle = new VirtualTurtle(view);
-const editor = new Editor($('#code'), $('.editor .backdrop'));
 const message = $('#message');
+
+const editor = new Editor({
+  words: $('#words'),
+  textarea: $('#code'),
+  onTap: (target) => beginEdit(target),
+  onType: () => {
+    changed({ fromTyping: true });
+  },
+});
 
 const engine = new Engine(turtle, {
   onState: updateButtons,
   onHighlight: (loc) => editor.setRunMark(loc),
-  onError: ({ message: text, loc }) => {
-    message.textContent = `🤔 ${text}`;
-    message.className = 'message error';
-    editor.setErrorMark(loc);
-  },
+  onError: (e) => showError(e),
 });
 
 let project = null;
+let seed = 1; // for RANDOM; Run picks a new one
 
 // ---------------------------------------------------------------------------
-// Running
+// Messages
+
+let errorTimer = null;
 
 function clearMessage() {
+  clearTimeout(errorTimer);
   message.textContent = '';
   message.className = 'message';
 }
 
+function showError({ message: text, loc }) {
+  message.textContent = `🤔 ${text}`;
+  message.className = 'message error';
+  editor.setErrorMark(loc);
+}
+
+function showNote(text) {
+  message.textContent = text;
+  message.className = 'message note';
+}
+
+// ---------------------------------------------------------------------------
+// Live drawing
+
+let renderQueued = false;
+let typingPause = false;
+
+function scheduleRender() {
+  if (renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(() => {
+    renderQueued = false;
+    renderNow();
+  });
+}
+
+function renderNow() {
+  if (engine.state !== 'idle') return;
+  const r = trace(editor.value, { maxMs: 150, random: seededRandom(seed) });
+  clearTimeout(errorTimer);
+  if (r.parseError) {
+    // Keep the last good picture. While someone is typing, wait for them to
+    // pause before pointing out what's wrong.
+    const show = () => showError({ message: r.error.message, loc: r.error.loc });
+    if (typingPause) errorTimer = setTimeout(show, 900);
+    else show();
+    return;
+  }
+  turtle.load(r);
+  updatePenButton();
+  if (r.error) showError({ message: r.error.message, loc: r.error.loc });
+  else if (r.truncated) showNote('This one goes on and on. Press ▶ Run to watch it.');
+  else clearMessage();
+}
+
+// Something changed the program text.
+function changed({ fromTyping = false } = {}) {
+  typingPause = fromTyping;
+  if (!fromTyping) clearMessage();
+  saveSoon();
+  scheduleRender();
+  updateUndoButtons();
+}
+
+// ---------------------------------------------------------------------------
+// Undo: the history is just earlier copies of the text.
+
+const history = { past: [], future: [] };
+
+function remember() {
+  const text = editor.value;
+  if (history.past[history.past.length - 1] === text) return;
+  history.past.push(text);
+  if (history.past.length > 200) history.past.shift();
+  history.future = [];
+  updateUndoButtons();
+}
+
+function undo() {
+  if (!history.past.length || engine.state !== 'idle') return;
+  endEdit();
+  history.future.push(editor.value);
+  editor.value = history.past.pop();
+  changed();
+}
+
+function redo() {
+  if (!history.future.length || engine.state !== 'idle') return;
+  endEdit();
+  history.past.push(editor.value);
+  editor.value = history.future.pop();
+  changed();
+}
+
+function updateUndoButtons() {
+  $('#undoBtn').disabled = !history.past.length;
+  $('#redoBtn').disabled = !history.future.length;
+}
+
+$('#undoBtn').addEventListener('click', undo);
+$('#redoBtn').addEventListener('click', redo);
+
+// ---------------------------------------------------------------------------
+// Running (animated playback)
+
 async function runProgram() {
   if (engine.state === 'paused') return engine.resume();
   if (engine.state !== 'idle') return;
+  endEdit();
   clearMessage();
-  editor.setErrorMark(null);
-  programRunning = true;
-  const done = await engine.run(editor.value);
+  seed = (Math.random() * 2 ** 31) | 0;
+  const done = await engine.run(editor.value, { random: seededRandom(seed) });
+  renderNow();
   if (done) saveThumb();
 }
 
 function stepProgram() {
   if (engine.state === 'paused') return engine.step();
   if (engine.state !== 'idle') return;
+  endEdit();
   clearMessage();
-  editor.setErrorMark(null);
-  programRunning = true;
-  engine.run(editor.value, { paused: true }).then((done) => { if (done) saveThumb(); });
+  engine.run(editor.value, { paused: true, random: seededRandom(seed) }).then(() => renderNow());
 }
 
-// A pad button adds an instruction to the program, and the turtle does it
-// straight away (without starting the whole program again). Quick taps wait
-// their turn rather than getting lost.
+// A pad button adds an instruction to the program and the turtle walks it,
+// starting from the end of the picture. Quick taps wait their turn.
 let padQueue = Promise.resolve();
-let programRunning = false;
 
 function doCommand(lineOrFn) {
-  if (programRunning) return padQueue;
   padQueue = padQueue.then(async () => {
-    if (programRunning) return;
+    if (engine.state !== 'idle') return;
+    endEdit();
     const line = typeof lineOrFn === 'function' ? lineOrFn() : lineOrFn;
+    if (!line) return;
+    remember();
     clearMessage();
+    renderNow(); // make sure the turtle is at the end of the program
     const offset = editor.appendLine(line);
     saveSoon();
+    updateUndoButtons();
     await engine.run(line, { fresh: false, offset });
+    renderNow();
     saveThumb();
   });
   return padQueue;
@@ -73,24 +185,18 @@ function doCommand(lineOrFn) {
 
 function updateButtons(state) {
   const idle = state === 'idle';
-  if (idle) programRunning = false;
   $('#runBtn').textContent = state === 'paused' ? '▶ Keep going' : '▶ Run';
   $('#runBtn').disabled = state === 'running';
   $('#stepBtn').disabled = state === 'running';
   $('#stopBtn').disabled = idle;
-  $('#clearBtn').disabled = !idle;
   $('#projectsBtn').disabled = !idle;
-  for (const b of document.querySelectorAll('#pad button')) b.disabled = programRunning;
-  editor.readOnly = !idle;
+  $('#typeBtn').disabled = !idle;
   document.body.dataset.state = state;
 }
 
 $('#runBtn').addEventListener('click', runProgram);
 $('#stepBtn').addEventListener('click', stepProgram);
 $('#stopBtn').addEventListener('click', () => engine.stop());
-$('#clearBtn').addEventListener('click', () => {
-  if (engine.state === 'idle') turtle.reset();
-});
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
@@ -98,53 +204,197 @@ document.addEventListener('keydown', (e) => {
     runProgram();
   } else if (e.key === 'Escape' && engine.state !== 'idle') {
     engine.stop();
+  } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !editor.typing) {
+    e.preventDefault();
+    if (e.shiftKey) redo(); else undo();
   }
 });
 
 // ---------------------------------------------------------------------------
-// The pad
+// The pad: a ruler for moving, a dial for turning, the pen.
 
-for (const b of document.querySelectorAll('#pad button[data-input]')) {
-  b.addEventListener('click', () => {
-    const input = document.getElementById(b.dataset.input);
-    const n = Number(input.value.trim());
-    if (input.value.trim() === '' || !Number.isFinite(n)) {
-      input.classList.add('bad');
-      input.focus();
-      return;
-    }
-    input.classList.remove('bad');
-    doCommand(`${b.dataset.cmd} ${n}`);
-  });
+let moveBy = 50;
+let turnBy = 90;
+let ghostTimer = null;
+
+function ghost(g, phase) {
+  clearTimeout(ghostTimer);
+  view.setGhost(g);
+  if (phase === 'end') ghostTimer = setTimeout(() => view.setGhost(null), 1200);
 }
-for (const input of document.querySelectorAll('#pad input')) {
-  input.addEventListener('input', () => input.classList.remove('bad'));
+
+const ruler = new Ruler($('#ruler'), {
+  value: moveBy,
+  onInput: (v, phase) => {
+    moveBy = v;
+    updatePadLabels();
+    ghost({ move: v }, phase);
+  },
+});
+
+const dial = new AngleDial($('#dial'), {
+  value: turnBy,
+  onInput: (v, phase) => {
+    turnBy = v;
+    updatePadLabels();
+    ghost({ turn: v }, phase);
+  },
+});
+
+function updatePadLabels() {
+  $('#fwdBtn').textContent = `↑ FORWARD ${moveBy}`;
+  $('#backBtn').textContent = `↓ BACK ${moveBy}`;
+  $('#turnBtn').textContent = turnBy < 0 ? `↺ LEFT ${-turnBy}` : `↻ RIGHT ${turnBy}`;
 }
+updatePadLabels();
+
+$('#fwdBtn').addEventListener('click', () => doCommand(`FORWARD ${moveBy}`));
+$('#backBtn').addEventListener('click', () => doCommand(`BACK ${moveBy}`));
+$('#turnBtn').addEventListener('click', () => doCommand(turnBy < 0 ? `LEFT ${-turnBy}` : `RIGHT ${turnBy}`));
+$('#flipBtn').addEventListener('click', () => {
+  turnBy = -turnBy;
+  dial.set(turnBy);
+  updatePadLabels();
+  ghost({ turn: turnBy }, 'end');
+});
 
 const penBtn = $('#penBtn');
 function updatePenButton() {
-  penBtn.dataset.cmd = turtle.penDown ? 'PENUP' : 'PENDOWN';
   penBtn.textContent = turtle.penDown ? '✏️ PENUP' : '✏️ PENDOWN';
 }
-penBtn.addEventListener('click', () => {
-  // decided when its turn comes, in case an earlier tap changed the pen
-  doCommand(() => (turtle.penDown ? 'PENUP' : 'PENDOWN'));
-});
-// keep the pen button honest when a program lifts or drops the pen
-const setPen = turtle.setPen.bind(turtle);
-turtle.setPen = (down) => { setPen(down); updatePenButton(); };
-const reset = turtle.reset.bind(turtle);
-turtle.reset = () => { reset(); updatePenButton(); };
+penBtn.addEventListener('click', () => doCommand(() => (turtle.penDown ? 'PENUP' : 'PENDOWN')));
+updatePenButton();
 
 const colorBox = $('#colors');
 for (const name of ['black', 'red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink']) {
   const b = document.createElement('button');
+  b.type = 'button';
   b.style.background = COLORS[name];
   b.title = name;
   b.setAttribute('aria-label', `SETPENCOLOR ${name}`);
   b.addEventListener('click', () => doCommand(`SETPENCOLOR ${name}`));
   colorBox.appendChild(b);
 }
+
+// "more" opens the full pen: any colour, and thickness.
+const penDialog = $('#penDialog');
+let penChoice = { color: { hsl: [200, DEFAULT_SAT, DEFAULT_LIGHT] }, size: 3 };
+const penPicker = new ColorPicker($('#penPicker'), {
+  value: penChoice.color,
+  onInput: (v) => { penChoice.color = v; },
+});
+const penSize = new Stepper($('#penSize'), {
+  value: 3, min: 1, max: 100, title: 'How thick?',
+  onInput: (v) => { penChoice.size = v; penPicker.setSize(v); },
+});
+$('#moreColorsBtn').addEventListener('click', () => {
+  penChoice.size = turtle.size;
+  penSize.set(turtle.size);
+  penPicker.setSize(turtle.size);
+  penDialog.showModal();
+});
+$('#penCancel').addEventListener('click', () => penDialog.close());
+$('#penUse').addEventListener('click', () => {
+  penDialog.close();
+  const c = penChoice.color;
+  doCommand(`SETPENCOLOR ${c.name ? c.name : `HSL ${c.hsl.join(' ')}`}`);
+  if (penChoice.size !== turtle.size) doCommand(() => `SETPENSIZE ${penChoice.size}`);
+});
+
+// ---------------------------------------------------------------------------
+// Changing a number (or colour) that's already in the program.
+// Tap it in the words, and the right instrument appears in place of the pad.
+
+let editing = null; // { target } being changed
+
+function beginEdit(target) {
+  if (engine.state !== 'idle') return;
+  endEdit();
+  editing = { target: { ...target } };
+  editor.select(target.start);
+  $('#pad').hidden = true;
+  $('#editCard').hidden = false;
+  const body = $('#editBody');
+  body.innerHTML = '';
+  body.className = `edit-body ${target.kind}`;
+  const holder = document.createElement('div');
+  body.appendChild(holder);
+
+  const onInput = (v, phase) => {
+    if (phase === 'start') { remember(); return; }
+    apply(v); // presets and the number pad only send start and end
+
+  };
+  const t = target;
+  switch (t.kind) {
+    case 'distance': new Ruler(holder, { value: t.value, onInput }); break;
+    case 'angle': new AngleDial(holder, { value: t.value, onInput }); break;
+    case 'count': new Stepper(holder, { value: t.value, min: 0, title: 'How many times?', onInput }); break;
+    case 'size': new Stepper(holder, { value: t.value, min: 1, title: 'How thick?', onInput }); break;
+    case 'color': new ColorPicker(holder, { value: t.value, size: turtle.size, onInput }); break;
+    default:
+      new Stepper(holder, { value: t.value, integer: t.integer, title: 'Number', onInput });
+  }
+  showEditWhat();
+}
+
+function apply(value) {
+  if (!editing) return;
+  const t = editing.target;
+  const original = editor.value;
+  const str = targetText(t, value, original);
+  const end = editor.replace(t.start, t.end, str);
+  if (t.kind === 'angle') {
+    t.word = str.match(/^[A-Za-z]+/)[0];
+    t.numStart = t.start + str.length - String(Math.round(Math.abs(value) * 10) / 10).length;
+  }
+  t.end = end;
+  t.value = value;
+  editor.select(t.start);
+  showEditWhat();
+  changed();
+}
+
+function showEditWhat() {
+  if (!editing) return;
+  // show the whole instruction the number belongs to, e.g. "FORWARD 50"
+  const text = editor.value;
+  const t = editing.target;
+  let a = t.start;
+  while (a > 0 && !/[\n[\]]/.test(text[a - 1])) a--;
+  let b = t.end;
+  while (b < text.length && !/[\n[\]]/.test(text[b])) b++;
+  $('#editWhat').textContent = text.slice(a, b).trim();
+}
+
+function endEdit() {
+  if (!editing) return;
+  editing = null;
+  editor.select(null);
+  $('#pad').hidden = false;
+  $('#editCard').hidden = true;
+  $('#editBody').innerHTML = '';
+}
+
+$('#editDone').addEventListener('click', endEdit);
+
+// ---------------------------------------------------------------------------
+// Typing (for grown-ups, or with a hardware keyboard)
+
+const typeBtn = $('#typeBtn');
+typeBtn.addEventListener('click', () => {
+  if (editor.typing) {
+    editor.setTyping(false);
+    typeBtn.textContent = '⌨ Type';
+    typingPause = false;
+    renderNow();
+  } else {
+    endEdit();
+    remember();
+    editor.setTyping(true);
+    typeBtn.textContent = '✓ Done typing';
+  }
+});
 
 // ---------------------------------------------------------------------------
 // View tools
@@ -173,6 +423,7 @@ function pref(key, value) {
     if (value === undefined) return JSON.parse(localStorage.getItem(`turtle.pref.${key}`));
     localStorage.setItem(`turtle.pref.${key}`, JSON.stringify(value));
   } catch { return null; }
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -190,36 +441,42 @@ function saveNow() {
   project.name = $('#projectName').value.trim() || project.name;
   projects.save(project);
 }
+let thumbTimer = null;
 function saveThumb() {
+  clearTimeout(thumbTimer);
   if (!project) return;
   project.thumb = view.thumbnail();
   saveNow();
 }
+function saveThumbSoon() {
+  clearTimeout(thumbTimer);
+  thumbTimer = setTimeout(saveThumb, 1500);
+}
 
-$('#code').addEventListener('input', () => {
-  clearMessage();
-  saveSoon();
-});
 $('#projectName').addEventListener('input', saveSoon);
 $('#projectName').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
-window.addEventListener('pagehide', saveNow);
-document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
+window.addEventListener('pagehide', saveThumb);
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveThumb(); });
 
-async function openProject(p) {
+// keep the gallery picture up to date after changes settle
+document.addEventListener('pointerup', () => { if (project) saveThumbSoon(); });
+
+function openProject(p) {
   engine.stop();
+  endEdit();
+  if (editor.typing) typeBtn.click();
   saveNow();
   project = p;
   projects.setCurrentId(p.id);
   $('#projectName').value = p.name;
   editor.value = p.source;
+  history.past = [];
+  history.future = [];
+  updateUndoButtons();
   clearMessage();
-  turtle.reset();
   view.resetView();
-  // Show the picture the program makes. Give up quietly if it runs forever.
-  if (p.source.trim()) {
-    programRunning = true;
-    await engine.run(p.source, { speed: 'instant', timeLimit: 2000 });
-  }
+  seed = 1;
+  renderNow();
 }
 
 const dialog = $('#projectsDialog');
@@ -307,10 +564,8 @@ updateButtons('idle');
 
 openProject(projects.get(projects.currentId()) || projects.list()[0] || projects.create());
 
-// Ask the browser not to clear our storage when space runs low.
 navigator.storage?.persist?.().catch(() => {});
 
-// Work offline once loaded (only on https or localhost).
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }

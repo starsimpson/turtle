@@ -38,6 +38,9 @@ const COMMANDS = [
 // Reporters give back a number.
 const REPORTERS = [
   { name: 'RANDOM', alias: [], args: 1 },
+  // HSL hue saturation lightness makes a colour: hue is an angle (0-360),
+  // saturation and lightness go from 0 to 100.
+  { name: 'HSL', alias: [], args: 3 },
 ];
 
 const SPECIAL = new Set(['TO', 'END', 'REPEAT']);
@@ -374,22 +377,34 @@ export function* run(program, { random = Math.random } = {}) {
     throw new LogoError(`:${name} doesn't have a value here.`, loc);
   }
 
+  function num(v, loc) {
+    if (typeof v !== 'number') {
+      throw new LogoError('HSL makes a color, not a number, so I can\'t do sums with it.', loc);
+    }
+    return v;
+  }
+
   function evaluate(e, scope) {
     switch (e.k) {
       case 'num': return e.v;
       case 'word': return e.v;
       case 'var': return lookup(scope, e.name, e.loc);
-      case 'neg': return -evaluate(e.e, scope);
+      case 'neg': return -num(evaluate(e.e, scope), e.loc);
       case 'bin': {
-        const a = evaluate(e.a, scope);
-        const b = evaluate(e.b, scope);
+        const a = num(evaluate(e.a, scope), e.loc);
+        const b = num(evaluate(e.b, scope), e.loc);
         if (e.op === '/' && b === 0) throw new LogoError('I can\'t divide by zero.', e.loc);
         const v = e.op === '+' ? a + b : e.op === '-' ? a - b : e.op === '*' ? a * b : a / b;
         if (!Number.isFinite(v)) throw new LogoError('That number is too big for me.', e.loc);
         return v;
       }
       case 'report': {
-        const n = evaluate(e.args[0], scope);
+        if (e.op === 'HSL') {
+          const [h, sat, l] = e.args.map((a) => num(evaluate(a, scope), e.loc));
+          const clamp = (v) => Math.min(100, Math.max(0, v));
+          return { hsl: [((h % 360) + 360) % 360, clamp(sat), clamp(l)] };
+        }
+        const n = num(evaluate(e.args[0], scope), e.loc);
         if (e.op === 'RANDOM') {
           if (!(n >= 1)) throw new LogoError('RANDOM needs a number bigger than 0.', e.loc);
           return Math.floor(random() * Math.floor(n));

@@ -1,9 +1,9 @@
 // Keeps a copy of the app so it opens without a network connection.
 // Network first (so changes show up), falling back to the saved copy.
-const CACHE = 'turtle-v1';
+const CACHE = 'turtle-v2';
 const FILES = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png',
-  'src/app.js', 'src/logo.js', 'src/turtle.js', 'src/engine.js', 'src/editor.js', 'src/projects.js',
+  'src/app.js', 'src/logo.js', 'src/geometry.js', 'src/instruments.js', 'src/turtle.js', 'src/engine.js', 'src/editor.js', 'src/projects.js',
 ];
 
 self.addEventListener('install', (e) => {

@@ -37,38 +37,54 @@
         <button id="zoomInBtn" class="tool small" title="Zoom in">+</button>
         <button id="zoomOutBtn" class="tool small" title="Zoom out">−</button>
         <button id="centerBtn" class="tool small" title="Back to the middle">⌖</button>
-        <button id="clearBtn" class="tool small wide" title="Wipe the picture (your program stays)">Clear picture</button>
       </div>
     </section>
 
     <aside class="panel">
-      <div class="pad" id="pad">
-        <div class="move">
-          <button data-cmd="LEFT" data-input="leftN">↺ LEFT</button>
-          <input id="leftN" inputmode="decimal" value="90" aria-label="How far to turn left">
-        </div>
-        <div class="move">
-          <button data-cmd="FORWARD" data-input="fwdN">↑ FORWARD</button>
-          <input id="fwdN" inputmode="decimal" value="50" aria-label="How far forward">
-        </div>
-        <div class="move">
-          <button data-cmd="RIGHT" data-input="rightN">↻ RIGHT</button>
-          <input id="rightN" inputmode="decimal" value="90" aria-label="How far to turn right">
-        </div>
-        <div class="move">
-          <button id="penBtn" data-cmd="PENUP">✏️ PENUP</button>
-        </div>
-        <div class="move">
-          <button data-cmd="BACK" data-input="backN">↓ BACK</button>
-          <input id="backN" inputmode="decimal" value="50" aria-label="How far back">
-        </div>
-        <div class="move colors" id="colors"></div>
+      <div id="pad" class="pad">
+        <section class="pad-row pad-move">
+          <div id="ruler"></div>
+          <div class="pad-buttons">
+            <button id="fwdBtn" class="cmd" type="button"></button>
+            <button id="backBtn" class="cmd" type="button"></button>
+          </div>
+        </section>
+        <section class="pad-row pad-turn">
+          <div id="dial"></div>
+          <div class="pad-buttons">
+            <button id="turnBtn" class="cmd" type="button"></button>
+            <button id="flipBtn" class="cmd quiet" type="button" title="Turn the other way">⇄ other way</button>
+          </div>
+        </section>
+        <section class="pad-row pad-pen">
+          <button id="penBtn" class="cmd" type="button"></button>
+          <div id="colors" class="colors"></div>
+          <button id="moreColorsBtn" class="cmd quiet" type="button">🎨 more</button>
+        </section>
       </div>
 
-      <div class="editor">
-        <pre class="backdrop" aria-hidden="true"></pre>
-        <textarea id="code" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off"
-          placeholder="Press FORWARD, or type here.&#10;&#10;REPEAT 4 [ FORWARD 100 RIGHT 90 ]"></textarea>
+      <div id="editCard" class="edit-card" hidden>
+        <div class="edit-head">
+          <span>Changing</span>
+          <code id="editWhat"></code>
+          <span class="spacer"></span>
+          <button id="editDone" class="tool go" type="button">Done</button>
+        </div>
+        <div id="editBody" class="edit-body"></div>
+      </div>
+
+      <div class="program">
+        <div class="program-head">
+          <span class="program-title">Program</span>
+          <span class="spacer"></span>
+          <button id="undoBtn" class="tool small" type="button" title="Undo" disabled>↶</button>
+          <button id="redoBtn" class="tool small" type="button" title="Redo" disabled>↷</button>
+          <button id="typeBtn" class="tool small wide" type="button" title="Type the program with a keyboard">⌨ Type</button>
+        </div>
+        <div class="editor">
+          <div id="words" class="words" aria-label="Program"></div>
+          <textarea id="code" hidden spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off"></textarea>
+        </div>
       </div>
       <div id="message" class="message" role="status"></div>
     </aside>
@@ -83,6 +99,19 @@
       <button id="closeDialogBtn" class="tool">Done</button>
     </div>
     <div id="gallery" class="gallery"></div>
+  </dialog>
+
+  <dialog id="penDialog" class="pen-dialog">
+    <div class="dialog-head">
+      <h2>Pen</h2>
+      <span class="spacer"></span>
+      <button id="penCancel" class="tool" type="button">Cancel</button>
+      <button id="penUse" class="tool go" type="button">Use this pen</button>
+    </div>
+    <div class="pen-body">
+      <div id="penPicker"></div>
+      <div class="pen-size"><span>Thickness</span><div id="penSize"></div></div>
+    </div>
   </dialog>
 
   <script type="module" src="src/app.js"></script>

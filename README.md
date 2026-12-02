@@ -43,14 +43,22 @@ A hardware keyboard helps a lot: the on-screen keyboard covers half the canvas.
 
 ## How it works
 
-- **Buttons write words.** Pressing *FORWARD* moves the turtle and adds
-  `FORWARD 50` to the program. The numbers under the buttons can be changed.
-  The colour dots add `SETPENCOLOR red` and so on.
-- **Run** clears the picture and runs the whole program from the top, so the
-  picture always matches the words. **Step** does one instruction at a time,
-  highlighting the next one before it happens. **Stop** always works, even for
-  a loop that never ends.
-- **Clear picture** wipes the drawing but leaves the program alone.
+- **The picture always matches the program.** Any change redraws it at once.
+  **Run** replays it with the turtle walking, **Step** goes one instruction at
+  a time (highlighting the next one), and **Stop** always works.
+- **The pad adds instructions.** Drag the ruler to choose a distance, then
+  *FORWARD* or *BACK*. Drag the dial to choose a turn (clockwise is RIGHT,
+  anticlockwise is LEFT, and whole turns count), then press the turn button.
+  A dashed ghost on the drawing shows what will happen. Colour dots and
+  *🎨 more* (any colour, and thickness) set the pen.
+- **Numbers in the program can be tapped and changed.** Tap `80` in
+  `FORWARD 80` and the ruler appears. Tap `RIGHT 90` for the dial (drag past
+  zero and it becomes `LEFT`). Tap a `REPEAT` count for − / + (drag sideways
+  on the number to scrub). Tap a colour for the colour wheel. The drawing
+  follows as you drag. Tapping any number on an instrument opens a number pad.
+- **No typing needed.** *⌨ Type* switches to a plain text box for grown-ups
+  or a hardware keyboard.
+- **↶ / ↷** undo and redo. One drag is one undo step.
 - Errors say what's wrong in plain words and mark the spot:
   *"I don't know how to RUNWAY yet. You could teach me with TO RUNWAY."*
 - Every change saves itself. **Projects** shows a picture of each drawing.
@@ -68,6 +76,8 @@ Upper or lower case both work. `;` starts a comment.
 | `LEFT 90` / `LT 90` | turn anticlockwise |
 | `PENUP` / `PU`, `PENDOWN` / `PD` | stop drawing / start drawing |
 | `SETPENCOLOR red` / `SETPC red` | black, gray, white, red, orange, yellow, green, blue, purple, pink, brown |
+| `SETPENCOLOR HSL 200 80 50` | any colour: hue (an angle, 0–360), how colourful (0–100), how light (0–100) |
+| `SETPENCOLOR 200` | a plain number is a hue |
 | `SETPENSIZE 5` | thicker or thinner line |
 | `CLEARSCREEN` / `CS` | wipe the picture and go home |
 | `HOME` | go back to the middle, facing up |
@@ -104,7 +114,9 @@ SPIRAL 1
 ```text
 index.html, styles.css      the page
 src/app.js                  wires buttons, editor, turtle and projects together
-src/editor.js               the program text box, with highlighting
+src/editor.js               the program: tappable words, or a text box
+src/instruments.js          dial, ruler, stepper, colour wheel, number pad
+src/geometry.js             works out the whole drawing from a program
 src/logo.js                 the language: words -> instructions (no screen here)
 src/engine.js               Run / Step / Stop: feeds instructions to a device
 src/turtle.js               the on-screen turtle (a "device") and its drawing
@@ -125,14 +137,17 @@ one day open these files and change how their turtle works.
 
 - Procedures with inputs, arithmetic and `RANDOM` are already in: they were
   cheap to add, and "teach the computer a word" is the most important idea.
-- The whole program is checked before it runs. A typo on the last line shows
-  up before the turtle moves, rather than after it has drawn half the picture.
-  Classic Logo does the opposite, so we may want to revisit this after watching
-  a child use it.
-- Pad buttons do one instruction right away. They don't re-run the whole
-  program. *Run* is what makes the picture match the words again.
-- No custom turtle shapes, sounds, or undo history yet. The textarea's own
-  undo works.
+- The program text is the single source of truth. Instruments edit it by
+  replacing a span of text, so saved projects and `.logo` files stay plain,
+  readable Logo.
+- While a program has a typo, the drawing keeps showing the last version that
+  worked. A mistake part-way through a running program still draws everything
+  before it.
+- `RANDOM` uses a fixed seed so the picture doesn't jump while you drag
+  things; *Run* picks a new one.
+- Endless programs are drawn for a moment and then a note suggests *Run* to
+  watch them.
+- No custom turtle shapes or sounds yet.
 
 ## Ideas for next, once we've watched it in use
 

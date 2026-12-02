@@ -7,20 +7,8 @@
 // Units: 1 step = 1 unit. Heading 0 points up, and RIGHT turns clockwise,
 // the same as classic Logo. (For a robot we might say 1 unit = 1 millimetre.)
 
-export const COLORS = {
-  black: '#222222',
-  gray: '#868e96',
-  grey: '#868e96',
-  white: '#ffffff',
-  red: '#e03131',
-  orange: '#f76707',
-  yellow: '#f5c400',
-  green: '#2f9e44',
-  blue: '#1c7ed6',
-  purple: '#7048e8',
-  pink: '#e64980',
-  brown: '#8d5a2b',
-};
+export { COLORS } from './geometry.js';
+import { COLORS } from './geometry.js';
 
 export class VirtualTurtle {
   constructor(view) {
@@ -42,6 +30,22 @@ export class VirtualTurtle {
     this.size = 3;
     this.visible = true;
     this.segments = [];
+    this.view.redraw();
+  }
+
+  // Show a finished drawing all at once (from geometry.trace).
+  load(result) {
+    this.generation++;
+    Object.assign(this, {
+      x: result.state.x,
+      y: result.state.y,
+      heading: result.state.heading,
+      penDown: result.state.penDown,
+      color: result.state.color,
+      size: result.state.size,
+      visible: result.state.visible,
+    });
+    this.segments = result.segments;
     this.view.redraw();
   }
 
@@ -245,11 +249,55 @@ export class CanvasView {
     }
   }
 
+  // A preview of what a FORWARD or a turn from the pad would do:
+  // { move: 50 } or { turn: -90 }, or null to hide it.
+  setGhost(ghost) {
+    this.ghost = ghost;
+    this.drawTurtle();
+  }
+
+  drawGhost(ctx) {
+    const t = this.turtle;
+    const g = this.ghost;
+    if (!t || !g) return;
+    const x = this.sx(t.x);
+    const y = this.sy(t.y);
+    ctx.save();
+    ctx.setLineDash([6, 6]);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(47, 158, 68, 0.8)';
+    if ('move' in g) {
+      const rad = (t.heading * Math.PI) / 180;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + g.move * this.scale * Math.sin(rad), y - g.move * this.scale * Math.cos(rad));
+      ctx.stroke();
+    } else if ('turn' in g) {
+      const r = 46;
+      const a0 = ((t.heading - 90) * Math.PI) / 180;
+      const a1 = ((t.heading + g.turn - 90) * Math.PI) / 180;
+      ctx.fillStyle = 'rgba(47, 158, 68, 0.12)';
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.arc(x, y, r, a0, a1, g.turn < 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 70 * Math.cos(a1), y + 70 * Math.sin(a1));
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   drawTurtle() {
     const ctx = this.top;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.w, this.h);
     const t = this.turtle;
+    this.drawGhost(ctx);
     if (!t || !t.visible) return;
 
     ctx.save();
