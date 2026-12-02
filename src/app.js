@@ -335,31 +335,29 @@ const ruler = new Ruler($('#ruler'), {
   },
 });
 
+// On the pad the dial says how much to turn; LEFT and RIGHT sit either side.
 const dial = new AngleDial($('#dial'), {
   value: turnBy,
+  mirror: true,
   onInput: (v, phase) => {
     turnBy = v;
     updatePadLabels();
-    ghost({ turn: v }, phase);
+    ghost({ turn: v, mirror: true }, phase);
   },
 });
 
 function updatePadLabels() {
-  $('#fwdBtn').textContent = `↑ FORWARD ${moveBy}`;
-  $('#backBtn').textContent = `↓ BACK ${moveBy}`;
-  $('#turnBtn').textContent = turnBy < 0 ? `↺ LEFT ${-turnBy}` : `↻ RIGHT ${turnBy}`;
+  $('#fwdBtn .word').textContent = `FORWARD ${moveBy}`;
+  $('#backBtn .word').textContent = `BACK ${moveBy}`;
+  $('#leftBtn .word').textContent = `LEFT ${turnBy}`;
+  $('#rightBtn .word').textContent = `RIGHT ${turnBy}`;
 }
 updatePadLabels();
 
 $('#fwdBtn').addEventListener('click', () => doCommand(`FORWARD ${moveBy}`));
 $('#backBtn').addEventListener('click', () => doCommand(`BACK ${moveBy}`));
-$('#turnBtn').addEventListener('click', () => doCommand(turnBy < 0 ? `LEFT ${-turnBy}` : `RIGHT ${turnBy}`));
-$('#flipBtn').addEventListener('click', () => {
-  turnBy = -turnBy;
-  dial.set(turnBy);
-  updatePadLabels();
-  ghost({ turn: turnBy }, 'end');
-});
+$('#leftBtn').addEventListener('click', () => doCommand(`LEFT ${turnBy}`));
+$('#rightBtn').addEventListener('click', () => doCommand(`RIGHT ${turnBy}`));
 
 const penBtn = $('#penBtn');
 function updatePenButton() {

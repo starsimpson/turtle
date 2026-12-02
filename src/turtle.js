@@ -286,20 +286,25 @@ export class CanvasView {
       ctx.stroke();
     } else if ('turn' in g) {
       const r = 46;
-      const a0 = ((t.heading - 90) * Math.PI) / 180;
-      const a1 = ((t.heading + g.turn - 90) * Math.PI) / 180;
-      ctx.fillStyle = 'rgba(47, 158, 68, 0.12)';
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.arc(x, y, r, a0, a1, g.turn < 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + 70 * Math.cos(a1), y + 70 * Math.sin(a1));
-      ctx.stroke();
+      for (const turn of g.mirror ? [g.turn, -g.turn] : [g.turn]) {
+        const a0 = ((t.heading - 90) * Math.PI) / 180;
+        const a1 = ((t.heading + turn - 90) * Math.PI) / 180;
+        const color = turn < 0 ? '28, 126, 214' : '47, 158, 68';
+        ctx.strokeStyle = `rgba(${color}, 0.8)`;
+        ctx.fillStyle = `rgba(${color}, 0.12)`;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.arc(x, y, r, a0, a1, turn < 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + 70 * Math.cos(a1), y + 70 * Math.sin(a1));
+        ctx.stroke();
+      }
     }
     ctx.restore();
   }

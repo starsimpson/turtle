@@ -50,17 +50,13 @@
       <div id="pad" class="pad">
         <section class="pad-row pad-move">
           <div id="ruler"></div>
-          <div class="pad-buttons">
-            <button id="fwdBtn" class="cmd" type="button"></button>
-            <button id="backBtn" class="cmd" type="button"></button>
-          </div>
         </section>
-        <section class="pad-row pad-turn">
+        <section class="pad-row pad-cross">
+          <button id="fwdBtn" class="cmd dir up" type="button"><span class="arrow">↑</span><span class="word"></span></button>
+          <button id="leftBtn" class="cmd dir left" type="button"><span class="arrow">↺</span><span class="word"></span></button>
           <div id="dial"></div>
-          <div class="pad-buttons">
-            <button id="turnBtn" class="cmd" type="button"></button>
-            <button id="flipBtn" class="cmd quiet" type="button" title="Turn the other way">⇄ other way</button>
-          </div>
+          <button id="rightBtn" class="cmd dir right" type="button"><span class="arrow">↻</span><span class="word"></span></button>
+          <button id="backBtn" class="cmd dir down" type="button"><span class="arrow">↓</span><span class="word"></span></button>
         </section>
         <section class="pad-row pad-pen">
           <button id="penBtn" class="cmd" type="button"></button>

@@ -49,11 +49,16 @@ export function snapAngle(raw, tolerance = 4) {
 }
 
 export class AngleDial {
-  constructor(el, { value = 90, onInput = () => {} } = {}) {
+  // mirror: true shows the turn both ways at once (right on the right side,
+  // left on the left side) and the value is just how much, never negative.
+  // That's for the pad, where LEFT and RIGHT buttons sit either side.
+  constructor(el, { value = 90, mirror = false, onInput = () => {} } = {}) {
     this.el = el;
-    this.value = value;
+    this.mirror = mirror;
+    this.value = mirror ? Math.abs(value) : value;
     this.onInput = onInput;
     el.classList.add('dial');
+    el.classList.toggle('mirror', mirror);
 
     const svg = svgEl('svg', { viewBox: '-100 -100 200 200', class: 'dial-svg' }, el);
     this.svg = svg;
@@ -66,17 +71,20 @@ export class AngleDial {
       svgEl('line', { x1, y1, x2, y2, class: major ? 'major' : '' }, ticks);
     }
     this.turnsGroup = svgEl('g', { class: 'dial-turns' }, svg);
-    this.wedge = svgEl('path', { class: 'dial-wedge' }, svg);
-    this.arc = svgEl('path', { class: 'dial-arc' }, svg);
+    const side = (cls) => ({
+      wedge: svgEl('path', { class: `dial-wedge ${cls}` }, svg),
+      arc: svgEl('path', { class: `dial-arc ${cls}` }, svg),
+      arrow: svgEl('path', { class: `dial-arrow ${cls}` }, svg),
+    });
+    this.sides = mirror ? [side('right'), side('left')] : [side('')];
     const [sx, sy] = polar(0, 84);
     svgEl('line', { x1: 0, y1: 0, x2: sx, y2: sy, class: 'dial-start' }, svg);
-    this.ray = svgEl('line', { x1: 0, y1: 0, class: 'dial-ray' }, svg);
-    this.arrow = svgEl('path', { class: 'dial-arrow' }, svg);
+    this.rays = this.sides.map(() => svgEl('line', { x1: 0, y1: 0, class: 'dial-ray' }, svg));
     // a little turtle in the middle, facing the way it starts
     const t = svgEl('g', { class: 'dial-turtle' }, svg);
     svgEl('ellipse', { cx: 0, cy: -11, rx: 4, ry: 5 }, t);
     svgEl('ellipse', { cx: 0, cy: 1, rx: 8, ry: 10 }, t);
-    this.handle = svgEl('circle', { r: 11, class: 'dial-handle' }, svg);
+    this.handles = this.sides.map(() => svgEl('circle', { r: 11, class: 'dial-handle' }, svg));
 
     this.label = document.createElement('button');
     this.label.className = 'dial-value';
@@ -100,13 +108,12 @@ export class AngleDial {
   }
 
   set(v) {
-    this.value = v;
+    this.value = this.mirror ? Math.abs(v) : v;
     this.render();
   }
 
   render() {
     const v = this.value;
-    const sign = v < 0 ? -1 : 1;
     const a = Math.abs(v);
     const turns = Math.floor(a / 360);
     const rem = a - turns * 360;
@@ -117,35 +124,39 @@ export class AngleDial {
       svgEl('circle', { r: R - 8 * (i + 1), class: 'dial-fullturn' }, this.turnsGroup);
     }
 
-    const end = sign * rem;
-    const [ex, ey] = polar(end, R);
-    const large = rem > 180 ? 1 : 0;
-    const sweep = sign > 0 ? 1 : 0;
-    if (rem > 0.01) {
-      this.arc.setAttribute('d', `M 0 ${-R} A ${R} ${R} 0 ${large} ${sweep} ${ex} ${ey}`);
-      this.wedge.setAttribute('d', `M 0 0 L 0 ${-R} A ${R} ${R} 0 ${large} ${sweep} ${ex} ${ey} Z`);
-      // arrowhead at the end of the arc, pointing along it
-      const tangent = end + sign * 90;
-      const [bx, by] = polar(end, R);
-      const [tx, ty] = polar(tangent, 9);
-      const [lx, ly] = polar(end, 5);
-      this.arrow.setAttribute('d',
-        `M ${bx + tx} ${by + ty} L ${bx + lx} ${by + ly} L ${bx - lx} ${by - ly} Z`);
-    } else {
-      this.arc.setAttribute('d', '');
-      this.wedge.setAttribute('d', '');
-      this.arrow.setAttribute('d', '');
-    }
-    const [hx, hy] = polar(end, 84);
-    this.ray.setAttribute('x2', hx);
-    this.ray.setAttribute('y2', hy);
-    this.handle.setAttribute('cx', hx);
-    this.handle.setAttribute('cy', hy);
-    this.el.classList.toggle('left', sign < 0);
+    const signs = this.mirror ? [1, -1] : [v < 0 ? -1 : 1];
+    signs.forEach((sign, k) => {
+      const els = this.sides[k];
+      const end = sign * rem;
+      const [ex, ey] = polar(end, R);
+      const large = rem > 180 ? 1 : 0;
+      const sweep = sign > 0 ? 1 : 0;
+      if (rem > 0.01) {
+        els.arc.setAttribute('d', `M 0 ${-R} A ${R} ${R} 0 ${large} ${sweep} ${ex} ${ey}`);
+        els.wedge.setAttribute('d', `M 0 0 L 0 ${-R} A ${R} ${R} 0 ${large} ${sweep} ${ex} ${ey} Z`);
+        // arrowhead at the end of the arc, pointing along it
+        const tangent = end + sign * 90;
+        const [tx, ty] = polar(tangent, 9);
+        const [lx, ly] = polar(end, 5);
+        els.arrow.setAttribute('d', `M ${ex + tx} ${ey + ty} L ${ex + lx} ${ey + ly} L ${ex - lx} ${ey - ly} Z`);
+      } else {
+        els.arc.setAttribute('d', '');
+        els.wedge.setAttribute('d', '');
+        els.arrow.setAttribute('d', '');
+      }
+      const [hx, hy] = polar(end, 84);
+      this.rays[k].setAttribute('x2', hx);
+      this.rays[k].setAttribute('y2', hy);
+      this.handles[k].setAttribute('cx', hx);
+      this.handles[k].setAttribute('cy', hy);
+    });
+    this.el.classList.toggle('left', !this.mirror && v < 0);
 
     let extra = '';
     if (turns > 0) extra = rem ? `${plural(turns, 'whole turn')} and ${Math.round(rem)}°` : plural(turns, 'whole turn');
-    this.label.innerHTML = `<b>${Math.round(a)}°</b><span>${sign < 0 ? '↺ left' : '↻ right'}${extra ? ` · ${extra}` : ''}</span>`;
+    const dir = this.mirror ? '' : (v < 0 ? '↺ left' : '↻ right');
+    const sub = [dir, extra].filter(Boolean).join(' · ');
+    this.label.innerHTML = `<b>${Math.round(a)}°</b>${sub ? `<span>${sub}</span>` : ''}`;
   }
 
   setupDrag() {
@@ -161,8 +172,10 @@ export class AngleDial {
     svg.addEventListener('pointerdown', (e) => {
       svg.setPointerCapture(e.pointerId);
       const phi = angleAt(e);
-      // jump to the touched angle, choosing the version nearest the current value
-      raw = this.value + wrap180(phi - this.value);
+      // jump to the touched angle, choosing the version nearest the current
+      // value (in mirror mode, on whichever side was touched)
+      const from = this.mirror ? (phi < 0 ? -this.value : this.value) : this.value;
+      raw = from + wrap180(phi - from);
       last = phi;
       this.onInput(this.value, 'start');
       this.update(raw);
@@ -184,7 +197,8 @@ export class AngleDial {
   }
 
   update(raw) {
-    const v = snapAngle(raw);
+    let v = snapAngle(raw);
+    if (this.mirror) v = Math.abs(v);
     if (v === this.value) return;
     this.set(v);
     this.onInput(v, 'input');

@@ -46,11 +46,13 @@ A hardware keyboard helps a lot: the on-screen keyboard covers half the canvas.
 - **The picture always matches the program.** Any change redraws it at once.
   **Run** replays it with the turtle walking, **Step** goes one instruction at
   a time (highlighting the next one), and **Stop** always works.
-- **The pad adds instructions.** Drag the ruler to choose a distance, then
-  *FORWARD* or *BACK*. Drag the dial to choose a turn (clockwise is RIGHT,
-  anticlockwise is LEFT, and whole turns count), then press the turn button.
-  A dashed ghost on the drawing shows what will happen. Colour dots and
-  *🎨 more* (any colour, and thickness) set the pen.
+- **The pad adds instructions.** Its buttons sit where they point:
+  FORWARD above, BACK below, LEFT and RIGHT either side of the turning
+  dial, so a child doesn't need to read them. Drag the ruler to choose a
+  distance and the dial to choose how much to turn (it shows the turn both
+  ways at once; whole turns count). A dashed ghost on the drawing shows what
+  will happen. Colour dots and *🎨 more* (any colour, and thickness) set the
+  pen.
 - **Numbers in the program can be tapped and changed.** Tap `80` in
   `FORWARD 80` and the ruler appears. Tap `RIGHT 90` for the dial (drag past
   zero and it becomes `LEFT`). Tap a `REPEAT` count for − / + (drag sideways
