@@ -18,7 +18,7 @@ test('SVG has a viewBox around the drawing, with y flipped the right way', () =>
   assert.match(svg, /viewBox="-11.5 -111.5 73 123"/);
   assert.match(svg, /points="0,0 0,-100 50,-100"/);
   assert.match(svg, /stroke-width="3"/);
-  assert.match(svg, /<rect [^>]*fill="#fffdf7"/);
+  assert.match(svg, /<rect [^>]*fill="#ffffff"/);
 });
 
 test('SVG keeps colours and widths, and can have no background', () => {

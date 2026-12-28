@@ -4,7 +4,7 @@
 
 import { bounds } from './geometry.js';
 
-export const PAPER = '#fffdf7';
+export const PAPER = '#ffffff';
 
 // Join lines that carry straight on from each other in the same pen into one
 // path, so a 120-sided circle is one shape rather than 120 little ones.

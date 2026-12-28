@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Turtle">
-  <meta name="theme-color" content="#fffdf7">
+  <meta name="theme-color" content="#f1f3f1">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="icon" href="icon-180.png">
@@ -15,36 +15,37 @@
 </head>
 <body>
   <header class="bar">
-    <button id="projectsBtn" class="tool" title="All my projects">📁 Projects</button>
+    <button id="projectsBtn" class="tool" title="All my projects"><i data-icon="folder"></i>Projects</button>
     <input id="projectName" class="name" aria-label="Project name" autocomplete="off" autocorrect="off" spellcheck="false">
-    <button id="renameBtn" class="tool small" type="button" title="Pick a new name">🎲</button>
-    <button id="shareBtn" class="tool" type="button" title="Save, print or send the drawing">⤴ Share</button>
+    <button id="renameBtn" class="tool small extra" type="button" title="Pick a new name"><i data-icon="dice"></i></button>
+    <button id="shareBtn" class="tool extra" type="button" title="Save, print or send the drawing"><i data-icon="share"></i>Share</button>
     <span class="spacer"></span>
-    <div class="group">
-      <button id="runBtn" class="tool go">▶ Run</button>
-      <button id="stepBtn" class="tool">Step</button>
-      <button id="stopBtn" class="tool stop" disabled>■ Stop</button>
-    </div>
-    <div class="group speed" role="group" aria-label="Speed">
+    <div class="group speed extra" role="group" aria-label="Speed">
       <button data-speed="slow" class="tool small" title="Slow" aria-label="Slow">🐢</button>
       <button data-speed="quick" class="tool small" title="Quick" aria-label="Quick">🐇</button>
       <button data-speed="instant" class="tool small" title="Instant" aria-label="Instant">⚡</button>
     </div>
+    <div class="group">
+      <button id="stepBtn" class="tool extra"><i data-icon="step"></i>Step</button>
+      <button id="stopBtn" class="tool stop" disabled><i data-icon="stop"></i>Stop</button>
+      <button id="runBtn" class="tool go"><i data-icon="play"></i><span>Run</span></button>
+    </div>
+    <button id="extrasBtn" class="tool small" type="button" aria-pressed="false" title="More tools" aria-label="More tools"><i data-icon="dots"></i></button>
   </header>
 
   <main>
     <section id="stage" class="stage">
       <div class="timeline" id="timeline">
-        <button id="tlBack" class="tool small" type="button" title="One step back">◀</button>
+        <button id="tlBack" class="extra tool small" type="button" title="One step back"><i data-icon="back"></i></button>
         <input id="tlSlider" type="range" min="0" max="0" value="0" aria-label="Go back and forth through the steps">
-        <button id="tlFwd" class="tool small" type="button" title="One step forward">▶</button>
-        <span id="tlLabel" class="tl-label"></span>
+        <button id="tlFwd" class="extra tool small" type="button" title="One step forward"><i data-icon="next"></i></button>
+        <span id="tlLabel" class="extra tl-label"></span>
       </div>
       <div class="view-tools">
-        <button id="gridBtn" class="tool small" aria-pressed="false" title="Grid">#</button>
-        <button id="zoomInBtn" class="tool small" title="Zoom in">+</button>
-        <button id="zoomOutBtn" class="tool small" title="Zoom out">−</button>
-        <button id="centerBtn" class="tool small" title="Back to the middle">⌖</button>
+        <button id="gridBtn" class="extra tool small" aria-pressed="false" title="Grid"><i data-icon="grid"></i></button>
+        <button id="zoomInBtn" class="extra tool small" title="Zoom in"><i data-icon="plus"></i></button>
+        <button id="zoomOutBtn" class="extra tool small" title="Zoom out"><i data-icon="minus"></i></button>
+        <button id="centerBtn" class="tool small" title="Back to the middle"><i data-icon="middle"></i></button>
       </div>
     </section>
 
@@ -52,10 +53,10 @@
       <div class="program">
         <div class="program-head">
           <span class="program-title">Program</span>
+          <button id="undoBtn" class="tool small" type="button" title="Undo" disabled><i data-icon="undo"></i></button>
+          <button id="redoBtn" class="tool small" type="button" title="Redo" disabled><i data-icon="redo"></i></button>
           <span class="spacer"></span>
-          <button id="undoBtn" class="tool small" type="button" title="Undo" disabled>↶</button>
-          <button id="redoBtn" class="tool small" type="button" title="Redo" disabled>↷</button>
-          <button id="typeBtn" class="tool small wide" type="button" title="Type the program with a keyboard">⌨ Type</button>
+          <button id="typeBtn" class="extra tool small wide" type="button" title="Type the program with a keyboard"><i data-icon="keyboard"></i><span>Type</span></button>
         </div>
         <div class="editor">
           <div id="words" class="words" aria-label="Program"></div>
@@ -67,28 +68,28 @@
           <div id="ruler"></div>
         </section>
         <section class="pad-row pad-cross">
-          <button id="fwdBtn" class="cmd dir up" type="button"><span class="arrow">↑</span><span class="word"></span></button>
+          <button id="fwdBtn" class="cmd dir up" type="button"><span class="arrow"><i data-icon="up"></i></span><span class="word"></span></button>
           <button id="leftBtn" class="cmd dir left" type="button"><span class="arrow"></span><span class="word"></span></button>
           <div id="dial"></div>
           <button id="rightBtn" class="cmd dir right" type="button"><span class="arrow"></span><span class="word"></span></button>
-          <button id="backBtn" class="cmd dir down" type="button"><span class="arrow">↓</span><span class="word"></span></button>
+          <button id="backBtn" class="cmd dir down" type="button"><span class="arrow"><i data-icon="down"></i></span><span class="word"></span></button>
         </section>
         <section class="pad-row pad-pen">
           <button id="penBtn" class="cmd" type="button"></button>
           <div id="colors" class="colors"></div>
-          <button id="moreColorsBtn" class="cmd quiet" type="button">🎨 more</button>
+          <button id="moreColorsBtn" class="extra cmd quiet" type="button" title="More colours" aria-label="More colours"><i data-icon="palette"></i></button>
         </section>
         <section id="padWords" class="pad-row pad-words" hidden></section>
         <section class="pad-row pad-make">
           <div id="wordBar" class="word-bar" hidden>
-            <span class="word-bar-title">📖 New word</span>
+            <span class="word-bar-title"><i data-icon="book"></i>New word</span>
             <span class="spacer"></span>
-            <button id="wordStop" class="cmd quiet" type="button" title="Stop: keep the cards, no new word" aria-label="Stop making a new word">✕</button>
-            <button id="wordDone" class="cmd done" type="button">✓ Done</button>
+            <button id="wordStop" class="cmd quiet" type="button" title="Stop: keep the cards, no new word" aria-label="Stop making a new word"><i data-icon="cross"></i></button>
+            <button id="wordDone" class="cmd done" type="button"><i data-icon="check"></i>Done</button>
           </div>
           <div id="makeButtons" class="make-buttons">
-            <button id="repeatBtn" class="cmd" type="button" title="Put a REPEAT round the last card (or the one you tapped)">🔁 Repeat</button>
-            <button id="teachBtn" class="cmd" type="button" title="Teach the computer a new word made of the cards you make next">📖 New word</button>
+            <button id="repeatBtn" class="cmd" type="button" title="Put a REPEAT round the last card (or the one you tapped)"><i data-icon="repeat"></i>Repeat</button>
+            <button id="teachBtn" class="cmd" type="button" title="Teach the computer a new word made of the cards you make next"><i data-icon="book"></i>New word</button>
           </div>
         </section>
       </div>
@@ -105,7 +106,7 @@
 
       <div id="pickCard" class="edit-card pick-card" hidden>
         <div class="edit-head">
-          <span>📖 New word</span>
+          <span><i data-icon="book"></i>New word</span>
           <span class="spacer"></span>
           <button id="pickCancel" class="tool" type="button">Cancel</button>
         </div>
@@ -113,7 +114,7 @@
         <div class="word-form">
           <input id="wordName" class="word-name" type="text" placeholder="NAME" aria-label="The new word's name"
             autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="done">
-          <button id="wordTeach" class="tool go" type="button">📖 Teach it</button>
+          <button id="wordTeach" class="tool go" type="button"><i data-icon="book"></i>Teach it</button>
         </div>
         <p id="wordError" class="pick-hint word-error" role="status"></p>
       </div>
@@ -127,7 +128,7 @@
       <h2>My projects</h2>
       <span class="spacer"></span>
       <label class="tool">Open a file<input type="file" id="importInput" hidden></label>
-      <button id="newBtn" class="tool go">＋ New</button>
+      <button id="newBtn" class="tool go"><i data-icon="plus"></i>New</button>
       <button id="closeDialogBtn" class="tool">Done</button>
     </div>
     <div id="gallery" class="gallery"></div>
@@ -155,10 +156,10 @@
     <div class="share-body">
       <div class="share-preview"><img id="sharePreview" alt="The drawing"></div>
       <div class="share-side">
-        <button id="sharePng" class="tool go share-main" type="button">🖼 Share the picture</button>
+        <button id="sharePng" class="tool go share-main" type="button"><i data-icon="picture"></i>Share the picture</button>
         <label class="share-option"><input type="checkbox" id="shareClear"> See-through background</label>
-        <button id="shareSvg" class="tool" type="button">✏️ Drawing for printing &amp; plotters (SVG)</button>
-        <button id="shareLogo" class="tool" type="button">📜 The program (.logo)</button>
+        <button id="shareSvg" class="tool" type="button"><i data-icon="pen"></i>Drawing for printing &amp; plotters (SVG)</button>
+        <button id="shareLogo" class="tool" type="button"><i data-icon="page"></i>The program (.logo)</button>
         <div id="shareStatus" class="share-status" role="status"></div>
       </div>
     </div>

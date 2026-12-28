@@ -6,6 +6,7 @@
 import { COLORS, hslString } from './geometry.js';
 import { TurnIcon } from './instruments.js';
 import { repeatCount } from './blocks.js';
+import { icon } from './icons.js';
 
 export const escape = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -42,17 +43,17 @@ export function cardsHTML(text, tree, targets, { focus = null, selected = null, 
   const picture = (s) => {
     const own = targets.find((t) => t.start >= s.start && t.end <= s.end);
     switch (s.op) {
-      case 'FORWARD': return '↑';
-      case 'BACK': return '↓';
+      case 'FORWARD': return icon('up');
+      case 'BACK': return icon('down');
       case 'LEFT': return `<i class="turn" data-sign="-1" data-at="${s.start}"></i>`;
       case 'RIGHT': return `<i class="turn" data-sign="1" data-at="${s.start}"></i>`;
-      case 'PENDOWN': return '✏️';
-      case 'PENUP': return '<span class="pen-off">✏️</span>';
-      case 'SETPENCOLOR': return own ? `<i class="dot" style="background:${swatchOf(own)}"></i>` : '🎨';
+      case 'PENDOWN': return icon('pen');
+      case 'PENUP': return icon('penoff');
+      case 'SETPENCOLOR': return own ? `<i class="dot" style="background:${swatchOf(own)}"></i>` : icon('palette');
       case 'SETPENSIZE': return `<i class="thick" style="height:${Math.min(26, Math.max(1, own?.value ?? 3))}px"></i>`;
-      case 'HOME': return '🏠';
+      case 'HOME': return icon('home');
       case 'CLEARSCREEN': return '🧽';
-      default: return s.kind === 'call' ? '📖' : '🐢';
+      default: return s.kind === 'call' ? icon('book') : '🐢';
     }
   };
 
@@ -65,7 +66,7 @@ export function cardsHTML(text, tree, targets, { focus = null, selected = null, 
       + `<span class="pic" aria-hidden="true">${picture(s)}</span><span class="say">${say(s.start, s.end)}</span>${focus === s.start ? takeAway('Take this card away') : ''}</div>`;
   };
 
-  const takeAway = (what) => `<button type="button" class="take" data-act="take" title="${what}" aria-label="${what}">✕</button>`;
+  const takeAway = (what) => `<button type="button" class="take" data-act="take" title="${what}" aria-label="${what}">${icon('cross')}</button>`;
 
   const repeat = (s) => {
     const n = repeatCount(text, s.start);
@@ -81,7 +82,7 @@ export function cardsHTML(text, tree, targets, { focus = null, selected = null, 
     const count = at < 0 ? '' : head.slice(at);
     return `<div class="${cls.join(' ')}" data-id="${s.id}" data-start="${s.start}" data-end="${s.end}">`
       + edge('top', 'Pull up to take in the card above')
-      + `<div class="step-card rep-head" role="button" tabindex="0"><span class="pic" aria-hidden="true">🔁</span><span class="say">${word}${step('less', '−', 'Fewer times', n <= 1)}${count}${step('more', '+', 'More times', n >= 99)}</span>${focus === s.start ? takeAway('Take the REPEAT away, keep its cards') : ''}</div>`
+      + `<div class="step-card rep-head" role="button" tabindex="0"><span class="pic" aria-hidden="true">${icon('repeat')}</span><span class="say">${word}${step('less', '−', 'Fewer times', n <= 1)}${count}${step('more', '+', 'More times', n >= 99)}</span>${focus === s.start ? takeAway('Take the REPEAT away, keep its cards') : ''}</div>`
       + list(s.inner, s.end - 1)
       + edge('bottom', 'Pull down to take in the next card')
       + '</div>';
@@ -96,7 +97,7 @@ export function cardsHTML(text, tree, targets, { focus = null, selected = null, 
   const main = tree.lists[0].map((s) => ({ at: s.start, html: () => (s.kind === 'repeat' ? repeat(s) : card(s)) }));
   const defs = tree.owners.map((o, n) => ({ ...o, n })).filter((o) => o.kind === 'to').map((o) => ({
     at: o.start,
-    html: () => `<div class="def${showing !== null ? ' away' : ''}"><div class="def-head"><span class="pic" aria-hidden="true">📖</span><span class="w">TO</span> <b>${escape(o.name)}</b> ${o.params.map((p) => `<span class="w">:${escape(p)}</span>`).join(' ')}</div>${list(o.n, o.close)}</div>`,
+    html: () => `<div class="def${showing !== null ? ' away' : ''}"><div class="def-head"><span class="pic" aria-hidden="true">${icon('book')}</span><span class="w">TO</span> <b>${escape(o.name)}</b> ${o.params.map((p) => `<span class="w">:${escape(p)}</span>`).join(' ')}</div>${list(o.n, o.close)}</div>`,
   }));
   let html = '';
   let shown = false;
@@ -225,7 +226,9 @@ export function cardGestures(words, on) {
     const { ghost, nowX: x, nowY: y } = press;
     ghost.style.transform = `translate(${x - press.dx}px, ${y - press.dy}px)`;
     const box = words.getBoundingClientRect();
-    press.off = x < box.left - 20 || x > box.right + 20 || y < box.top - 50 || y > box.bottom + 50;
+    // off the side; where the list is against the edge of the screen, the edge counts
+    const right = Math.min(box.right + 20, window.innerWidth - 12);
+    press.off = x < box.left - 20 || x >= right || y < box.top - 50 || y > box.bottom + 50;
     ghost.classList.toggle('leaving', press.off);
     press.drop = press.off ? null : nearestGap(y - press.dy + Math.min(28, press.dy + 14));
     press.line.hidden = !press.drop;

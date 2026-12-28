@@ -12,9 +12,11 @@ import { AngleDial, Ruler, Stepper, ColorPicker, TurnIcon } from './instruments.
 import * as projects from './projects.js';
 import { parse } from './logo.js';
 import * as blocks from './blocks.js';
+import { icon, drawIcons } from './icons.js';
 import { toSVG, toPNG, toCanvas, fileName, shareFiles } from './export.js';
 
 const $ = (sel) => document.querySelector(sel);
+drawIcons();
 
 const view = new CanvasView($('#stage'));
 const turtle = new VirtualTurtle(view);
@@ -408,7 +410,7 @@ function updateButtons(state) {
   // quick taps wait their turn.
   if (playing || padBusy) state = 'idle';
   const idle = state === 'idle';
-  $('#runBtn').textContent = state === 'paused' ? '▶ Keep going' : '▶ Run';
+  $('#runBtn span').textContent = state === 'paused' ? 'Keep going' : 'Run';
   $('#runBtn').disabled = state === 'running';
   $('#stepBtn').disabled = state === 'running';
   $('#stopBtn').disabled = idle;
@@ -506,7 +508,7 @@ $('#rightBtn').addEventListener('click', (e) => doCommand(`RIGHT ${turnBy}`, e.c
 
 const penBtn = $('#penBtn');
 function updatePenButton() {
-  penBtn.textContent = turtle.penDown ? '✏️ PENUP' : '✏️ PENDOWN';
+  penBtn.innerHTML = turtle.penDown ? `${icon('penoff')}PENUP` : `${icon('pen')}PENDOWN`;
 }
 penBtn.addEventListener('click', () => doCommand(() => (turtle.penDown ? 'PENUP' : 'PENDOWN'), penBtn));
 updatePenButton();
@@ -829,7 +831,7 @@ function updatePadWords() {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'cmd';
-    b.textContent = `📖 ${line}`;
+    b.innerHTML = `${icon('book')}${line}`; // a word's name is only letters and numbers
     b.addEventListener('click', () => doCommand(line, b));
     row.appendChild(b);
   }
@@ -842,7 +844,7 @@ const typeBtn = $('#typeBtn');
 typeBtn.addEventListener('click', () => {
   if (editor.typing) {
     editor.setTyping(false);
-    typeBtn.textContent = '⌨ Type';
+    typeBtn.innerHTML = `${icon('keyboard')}<span>Type</span>`;
     typingPause = false;
     renderNow();
   } else {
@@ -852,7 +854,7 @@ typeBtn.addEventListener('click', () => {
     resetLooking();
     remember();
     editor.setTyping(true);
-    typeBtn.textContent = '✓ Done typing';
+    typeBtn.innerHTML = `${icon('check')}<span>Done typing</span>`;
   }
 });
 
@@ -877,6 +879,14 @@ function setSpeed(name) {
   pref('speed', name);
 }
 for (const b of speedButtons) b.addEventListener('click', () => setSpeed(b.dataset.speed));
+
+// The grown-up tools (sharing, speed, stepping, zoom, typing, more colours).
+// They're put away again each time the page opens.
+$('#extrasBtn').addEventListener('click', () => {
+  const show = document.body.classList.toggle('extras');
+  $('#extrasBtn').setAttribute('aria-pressed', String(show));
+  if (!show && !$('#code').hidden) $('#typeBtn').click(); // its Done button is going away
+});
 
 function pref(key, value) {
   try {
@@ -1042,11 +1052,11 @@ function showProjects() {
       const btn = document.createElement('button');
       btn.className = 'tool';
       btn.type = 'button';
-      btn.textContent = label;
+      btn.innerHTML = label;
       btn.addEventListener('click', fn);
       return btn;
     };
-    const share = action('⤴ Share', () => {
+    const share = action(`${icon('share')}Share`, () => {
       const q = projects.get(p.id);
       openShare(q.name, q.source, trace(q.source, { maxMs: 500, random: seededRandom(1) }).segments);
     });
@@ -1055,7 +1065,7 @@ function showProjects() {
       projects.duplicate(p.id);
       showProjects();
     });
-    const del = action('🗑', () => {
+    const del = action(icon('trash'), () => {
       if (!confirm(`Throw away "${p.name}"? It can't be brought back.`)) return;
       projects.remove(p.id);
       if (project && project.id === p.id) {

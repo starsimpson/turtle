@@ -150,7 +150,7 @@ export class VirtualTurtle {
 // Drawing on three stacked canvases: grid, picture, turtle.
 
 const TINTS = {
-  turtle: { legs: '#8bc34a', shell: '#4caf50', edge: '#1e5631', lines: 'rgba(30, 86, 49, 0.55)' },
+  turtle: { legs: '#a9d86e', shell: '#3fae6a', edge: '#1d5b45', lines: 'rgba(222, 250, 205, 0.75)' },
   left: { legs: '#a5d8ff', shell: '#4dabf7', edge: '#1864ab', lines: 'rgba(24, 100, 171, 0.55)' },
   right: { legs: '#b2f2bb', shell: '#51cf66', edge: '#2b8a3e', lines: 'rgba(43, 138, 62, 0.55)' },
 };
@@ -452,15 +452,23 @@ export class CanvasView {
     }
   }
 
-  // The turtle, pointing along `heading`, about 40px long whatever the zoom.
+  // The turtle, pointing along `heading`, about 50px long whatever the zoom.
   // tint: 'left' (blue) or 'right' (green) for the turn previews.
   drawTurtleShape(ctx, { x, y, heading }, alpha, tint) {
     const c = TINTS[tint] || TINTS.turtle;
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.translate(this.sx(x), this.sy(y));
+    if (alpha === 1) { // a soft shadow on the paper
+      ctx.fillStyle = 'rgba(20, 60, 50, 0.13)';
+      ctx.beginPath();
+      ctx.ellipse(2, 5, 22, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.rotate((heading * Math.PI) / 180);
-    ctx.lineWidth = 2;
+    ctx.scale(1.25, 1.25);
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 1.8;
     ctx.strokeStyle = c.edge;
 
     // legs
@@ -592,7 +600,7 @@ export class CanvasView {
     c.width = width;
     c.height = height;
     const ctx = c.getContext('2d');
-    ctx.fillStyle = '#fffdf7';
+    ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, width, height);
     const segs = this.turtle ? this.turtle.segments : [];
     if (segs.length) {
