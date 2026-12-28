@@ -80,8 +80,8 @@ A hardware keyboard helps a lot: the on-screen keyboard covers half the canvas.
   been tapped). Pull its top or bottom edge over more cards to take them in,
   or back to let them go; tapping an edge takes in one more. − / + is how many
   times. The drawing follows. ✕ takes the bracket away and keeps the cards.
-- **📖 New word** starts a new word: the cards made next are in it. Press
-  **✓ Done** and type its name (a grown-up can help). The cards move into
+- **📖 New word** opens a purple block, **TO ?**: the cards made next go in
+  it. Press **Name it** and type its name (a grown-up can help). The cards move into
   `TO NAME ... END` at the top, and the new word gets its own button on the
   pad.
 - In *⌨ Type*, both also work on selected text.

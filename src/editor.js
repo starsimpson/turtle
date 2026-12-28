@@ -117,6 +117,7 @@ export class Editor {
     this.focus = null; // start of the card being looked at
     this.picked = new Set(); // ids of the cards becoming a new word
     this.showing = null; // where a new word being shown begins
+    this.newName = null; // its name so far, once it's being named
     this.turns = new Map(); // for the turn pictures
     this.typing = false;
 
@@ -196,7 +197,20 @@ export class Editor {
   setShowing(start) {
     if (this.showing === start) return;
     this.showing = start;
+    this.newName = null;
+    this.words.classList.remove('naming');
     this.render();
+  }
+
+  // The new word is getting its name: null, or what's been typed so far.
+  setNewName(name) {
+    if (this.newName === name) return;
+    this.newName = name;
+    this.words.classList.toggle('naming', name !== null);
+    this.render();
+    // up to the top, clear of the on-screen keyboard
+    const el = name !== null && this.words.querySelector('.showing');
+    if (el) this.words.scrollTop += el.getBoundingClientRect().top - this.words.getBoundingClientRect().top - 8;
   }
 
   setTurns(turns) {
@@ -227,7 +241,7 @@ export class Editor {
     if (this.typing) return;
     const { text, words } = this;
     this.tree = statementTree(text);
-    words.classList.toggle('empty', !text.trim());
+    words.classList.toggle('empty', !text.trim() && this.showing === null);
     words.classList.toggle('plain', !this.tree);
     if (!this.tree) {
       // a mistake: show the text as it is, with the spot marked

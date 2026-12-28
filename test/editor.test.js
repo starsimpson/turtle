@@ -39,3 +39,22 @@ test('colour text', () => {
   assert.equal(targetText(t, { hsl: [10, 80, 50] }, ''), 'HSL 10 80 50');
   assert.equal(targetText(t, { name: 'blue' }, ''), 'blue');
 });
+
+test('a word being made is an open block holding only the cards made since', async () => {
+  const { cardsHTML } = await import('../src/cards.js');
+  const { statementTree } = await import('../src/blocks.js');
+  const draw = (text, opts) => cardsHTML(text, statementTree(text), [], opts);
+  const before = 'FORWARD 50\n';
+  const empty = draw(before, { showing: before.length });
+  assert.match(empty, /class="def showing"/);
+  assert.match(empty, /class="slot"/);
+  assert.doesNotMatch(empty, /data-word="name"/);
+  const some = draw(`${before}RIGHT 90\n`, { showing: before.length });
+  assert.ok(some.indexOf('is-forward') < some.indexOf('def showing'));
+  assert.ok(some.indexOf('is-right') > some.indexOf('def showing'));
+  assert.match(some, /data-word="name"/);
+  assert.doesNotMatch(some, /class="slot"/);
+  const named = draw(`${before}RIGHT 90\n`, { showing: before.length, newName: 'HO<' });
+  assert.match(named, /HO&lt;/);
+  assert.doesNotMatch(named, /data-word/);
+});

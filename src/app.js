@@ -34,6 +34,7 @@ const editor = new Editor({
       setFocus(start ?? null);
     },
     act: cardAct,
+    word: (what) => { if (what === 'name') afterPad(finishShowing)(); else if (!picking) stopShowing(); },
     away: () => { endEdit(); if (!picking) setFocus(null); },
     busy: () => engine.state !== 'idle' || !!picking,
     move: (id, list, index) => rearrange(blocks.moveStatement(editor.value, id, list, index), true),
@@ -418,7 +419,7 @@ function updateButtons(state) {
   $('#shareBtn').disabled = !idle;
   $('#typeBtn').disabled = !idle;
   $('#repeatBtn').disabled = !idle;
-  $('#teachBtn').disabled = !idle;
+  $('#teachBtn').disabled = !idle || !!showing;
   document.body.dataset.state = state;
   updateTurnPreview();
 }
@@ -721,8 +722,7 @@ function startWord() {
 }
 
 function updateShowing() {
-  $('#wordBar').hidden = !showing;
-  $('#makeButtons').classList.toggle('showing-word', !!showing);
+  $('#teachBtn').disabled = !!showing;
   editor.setShowing(showing ? showing.start : null);
 }
 
@@ -736,13 +736,13 @@ function stopShowing() {
   updateShowing();
 }
 
-// ✓ Done: the cards made since 📖 New word are the word.
+// Name it: the cards made since New word are the word. Its block stays open
+// while it's named, so Cancel goes back to adding cards.
 function finishShowing() {
-  if (!showing || engine.state !== 'idle') return;
+  if (!showing || picking || engine.state !== 'idle') return;
   endEdit();
   const cards = editor.tree ? editor.tree.lists[0].filter((s) => s.start >= showing.start) : [];
-  if (!cards.length) { showNote('Press some arrows to show me the new word.'); return; }
-  stopShowing();
+  if (!cards.length) return;
   askName({ start: cards[0].start, end: cards[cards.length - 1].end });
 }
 
@@ -757,7 +757,8 @@ function askName({ start, end }) {
   $('#wordName').value = '';
   $('#wordError').textContent = '';
   const { tree } = editor;
-  editor.setPicked(tree, blocks.pickFromSelection(tree, editor.value, start, end));
+  if (showing) editor.setNewName('');
+  else editor.setPicked(tree, blocks.pickFromSelection(tree, editor.value, start, end));
   renderNow();
   view.setFocus({ steps: new Set(stepsFrom(lastTrace, start, end)), turns: [], moves: [], ghost: null });
   $('#wordName').focus();
@@ -767,6 +768,7 @@ function stopPicking() {
   if (!picking) return;
   picking = null;
   editor.setPicked(null);
+  editor.setNewName(null);
   $('#wordName').blur();
   $('#pickCard').hidden = true;
   $('#pad').hidden = false;
@@ -788,8 +790,12 @@ function finishWord() {
     $('#wordName').focus();
     return;
   }
-  reshape(blocks.teachWord(editor.value, picking.start, picking.end, name));
+  const text = blocks.teachWord(editor.value, picking.start, picking.end, name);
+  const atEnd = !!showing;
+  stopShowing();
+  reshape(text);
   if (!message.textContent) showNote(`📖 Now the computer knows ${name}. It's on the buttons too.`);
+  if (atEnd) editor.words.scrollTop = editor.words.scrollHeight; // the new word's first card
 }
 
 // The program becomes new text, as one undo step.
@@ -810,11 +816,12 @@ for (const id of ['#repeatBtn', '#teachBtn']) {
 $('#repeatBtn').addEventListener('click', afterPad(repeatCard));
 $('#teachBtn').addEventListener('click', afterPad(startWord));
 $('#pickCancel').addEventListener('click', cancelPicking);
-$('#wordDone').addEventListener('click', afterPad(finishShowing));
-$('#wordStop').addEventListener('click', stopShowing);
 $('#wordTeach').addEventListener('click', finishWord);
 $('#wordName').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); finishWord(); } });
-$('#wordName').addEventListener('input', () => { $('#wordError').textContent = ''; });
+$('#wordName').addEventListener('input', () => {
+  $('#wordError').textContent = '';
+  if (showing && picking) editor.setNewName($('#wordName').value.trim().toUpperCase());
+});
 
 // New words the program has taught get their own buttons on the pad.
 let padWordsKey = null;

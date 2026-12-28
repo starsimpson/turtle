@@ -599,7 +599,6 @@ dialog::backdrop { background: rgba(16, 58, 52, 0.45); }
 
 /* ---- choosing steps: repeat them, or teach a new word ---- */
 
-.pick-card { border-color: #4c8bf5; }
 .pick-hint { margin: 0; font-size: 15px; color: var(--muted); }
 .word-form { display: flex; gap: 8px; }
 .word-name {
@@ -612,7 +611,7 @@ dialog::backdrop { background: rgba(16, 58, 52, 0.45); }
   font: 700 24px var(--round);
   text-transform: uppercase;
 }
-.word-name:focus { border-color: #4c8bf5; outline: none; }
+.word-name:focus { border-color: #9c36b5; outline: none; }
 .word-error { color: #c92a2a; min-height: 1.2em; }
 .pad-words { flex-wrap: wrap; }
 .pad-words .cmd { flex: 0 0 auto; padding: 0 14px; }
@@ -697,8 +696,8 @@ dialog::backdrop { background: rgba(16, 58, 52, 0.45); }
 .rep-head .say { gap: 4px; flex-wrap: nowrap; font-size: 17px; }
 .rep-head .w { flex: 1; overflow-wrap: normal; }
 .rep .rep .rep-head .say { font-size: 15px; }
-.showing .rep-head .pic, .def .rep-head .pic, .rep .rep .rep-head .pic { display: none; }
-.showing .rep-head, .def .rep-head, .rep .rep .rep-head { padding-left: 4px; }
+.def .rep-head .pic, .rep .rep .rep-head .pic { display: none; }
+.def .rep-head, .rep .rep .rep-head { padding-left: 4px; }
 .rep-head .chip { min-width: 36px; padding: 0 3px; background: #fff; box-shadow: inset 0 -3px 0 #f2c97a; font-size: 20px; }
 .rep-head .chip.selected { background: var(--ink); }
 .step { width: 38px; height: 42px; --edge: #ecd183; flex: none; padding: 0; border-radius: 11px; font: 700 22px/1 var(--round); }
@@ -716,7 +715,6 @@ dialog::backdrop { background: rgba(16, 58, 52, 0.45); }
 .def { border: 2px solid #d0a5dc; border-left-width: 7px; border-radius: 14px; background: #fbf3fd; padding: 0 6px 6px; margin-bottom: 6px; }
 .def-head { display: flex; align-items: center; gap: 6px; min-height: 40px; font: 700 18px var(--round); }
 .def-head .pic { color: #9c36b5; display: grid; }
-.showing { display: flex; flex-direction: column; gap: 6px; min-height: 64px; padding: 4px; margin: 0 -4px; border: 3px dashed #9c36b5; border-radius: 14px; background: #fbf3fd; }
 .card-note { padding: 0 8px; font: 600 14px/1.3 var(--round); color: var(--muted); }
 
 .carried { position: fixed; left: 0; top: 0; z-index: 50; margin: 0; pointer-events: none; box-shadow: 0 8px 22px rgba(0,0,0,.25); }
@@ -733,12 +731,6 @@ dialog::backdrop { background: rgba(16, 58, 52, 0.45); }
 .make-buttons .cmd { padding: 0 6px; }
 #repeatBtn { --edge: #f0c541; background: #fff0b8; color: #7a5600; }
 #teachBtn, .pad-words .cmd { --edge: #dcb6e6; background: #f9ecfc; color: #7c2a91; }
-.showing-word #teachBtn { display: none; }
-.word-bar { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 3px dashed #9c36b5; border-radius: var(--radius); background: #fbf3fd; font-weight: 650; }
-.word-bar[hidden] { display: none; }
-.word-bar .cmd.quiet { min-width: 48px; min-height: 52px; }
-.word-bar .cmd.done { --edge: var(--go-edge); flex: 0 0 auto; background: var(--go); color: #fff; }
-.word-bar-title { display: flex; align-items: center; gap: 6px; }
 .rep .list .step-card:not(.rep-head) { gap: 6px; }
 .rep .list .step-card:not(.rep-head) .pic { flex-basis: 34px; }
 
@@ -784,3 +776,14 @@ body:not(.extras) .timeline { bottom: 12px; right: 64px; }
   .program { grid-column: 2; }
   .pad, .edit-card { grid-column: 1; }
 }
+
+/* ---- a new word being made: a word's block, with its name still to come ---- */
+.def.showing { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 0; padding-bottom: 8px; }
+.showing .def-head { position: relative; padding-right: 44px; min-height: 44px; }
+.showing .def-head .take { background: none; color: var(--muted); border: 0; right: 0; }
+.new-name { min-width: 1.6em; padding: 2px 8px; border-radius: 9px; background: #fff; text-align: center; color: #7c2a91; overflow-wrap: anywhere; }
+.slot { min-height: 54px; padding: 8px 12px; border-radius: var(--radius); background: #ffffff99; display: flex; align-items: center; font-size: 16px; font-weight: 600; color: var(--muted); }
+.cmd.name-it { --edge: #6f2483; flex: none; background: #9c36b5; color: #fff; font-size: 18px; }
+.pick-title { font-size: 18px; font-weight: 700; color: var(--ink); }
+#pickCancel { box-shadow: none; background: none; color: var(--muted); }
+.editor .words.naming { padding-bottom: 100dvh; }

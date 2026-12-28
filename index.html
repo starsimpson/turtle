@@ -81,12 +81,6 @@
         </section>
         <section id="padWords" class="pad-row pad-words" hidden></section>
         <section class="pad-row pad-make">
-          <div id="wordBar" class="word-bar" hidden>
-            <span class="word-bar-title"><i data-icon="book"></i>New word</span>
-            <span class="spacer"></span>
-            <button id="wordStop" class="cmd quiet" type="button" title="Stop: keep the cards, no new word" aria-label="Stop making a new word"><i data-icon="cross"></i></button>
-            <button id="wordDone" class="cmd done" type="button"><i data-icon="check"></i>Done</button>
-          </div>
           <div id="makeButtons" class="make-buttons">
             <button id="repeatBtn" class="cmd" type="button" title="Put a REPEAT round the last card (or the one you tapped)"><i data-icon="repeat"></i>Repeat</button>
             <button id="teachBtn" class="cmd" type="button" title="Teach the computer a new word made of the cards you make next"><i data-icon="book"></i>New word</button>
@@ -106,15 +100,14 @@
 
       <div id="pickCard" class="edit-card pick-card" hidden>
         <div class="edit-head">
-          <span><i data-icon="book"></i>New word</span>
+          <span class="pick-title">What is your new word called?</span>
           <span class="spacer"></span>
           <button id="pickCancel" class="tool" type="button">Cancel</button>
         </div>
-        <p class="pick-hint">The lit-up cards will be the new word. What is it called?</p>
         <div class="word-form">
           <input id="wordName" class="word-name" type="text" placeholder="NAME" aria-label="The new word's name"
             autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="done">
-          <button id="wordTeach" class="tool go" type="button"><i data-icon="book"></i>Teach it</button>
+          <button id="wordTeach" class="cmd name-it" type="button">Done</button>
         </div>
         <p id="wordError" class="pick-hint word-error" role="status"></p>
       </div>

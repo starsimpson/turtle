@@ -14,7 +14,7 @@ const swatchOf = (t) => (t.value.name ? COLORS[t.value.name] : hslString(...t.va
 
 // opts: { focus, selected, picked: Set of ids, showing: where a new word
 // being shown begins, or null }
-export function cardsHTML(text, tree, targets, { focus = null, selected = null, picked = new Set(), showing = null } = {}) {
+export function cardsHTML(text, tree, targets, { focus = null, selected = null, picked = new Set(), showing = null, newName = null } = {}) {
   const comments = [...text.matchAll(/;.*$/gm)].map((m) => ({ start: m.index, text: m[0].slice(1).trim() }));
   const notesBefore = (pos) => {
     let out = '';
@@ -99,15 +99,25 @@ export function cardsHTML(text, tree, targets, { focus = null, selected = null, 
     at: o.start,
     html: () => `<div class="def${showing !== null ? ' away' : ''}"><div class="def-head"><span class="pic" aria-hidden="true">${icon('book')}</span><span class="w">TO</span> <b>${escape(o.name)}</b> ${o.params.map((p) => `<span class="w">:${escape(p)}</span>`).join(' ')}</div>${list(o.n, o.close)}</div>`,
   }));
+  // A word being made looks like a finished one, with its name still to come.
+  // newName: null while its cards are being made, then the name so far.
+  const naming = newName !== null;
+  const opening = '<div class="def showing"><div class="def-head">'
+    + `<span class="pic" aria-hidden="true">${icon('book')}</span><span class="w">TO</span> <b class="new-name">${escape(newName || '?')}</b>`
+    + (naming ? '' : `<button type="button" class="take" data-word="stop" title="Stop: keep the cards, no new word" aria-label="Stop making a new word">${icon('cross')}</button>`)
+    + '</div>';
+  const closing = (empty) => (empty
+    ? '<div class="slot">Press the arrow buttons. The cards go in here.</div></div>'
+    : `${naming ? '' : '<button type="button" class="cmd name-it" data-word="name">Name it</button>'}</div>`);
   let html = '';
   let shown = false;
   for (const part of [...main, ...defs].sort((a, b) => a.at - b.at)) {
     html += notesBefore(part.at);
-    if (showing !== null && !shown && part.at >= showing) { html += '<div class="showing">'; shown = true; }
+    if (showing !== null && !shown && part.at >= showing) { html += opening; shown = true; }
     html += part.html();
   }
   html += notesBefore(Infinity);
-  if (showing !== null) html += shown ? '</div>' : '<div class="showing"></div>';
+  if (showing !== null) html += (shown ? '' : opening) + closing(!shown);
   return `<div class="list main" data-list="0">${html}</div>`;
 }
 
@@ -128,6 +138,7 @@ export function drawTurns(root, turns) {
 // ---------------------------------------------------------------------------
 // Touching the cards. on: {
 //   tap(id), number(targetIndex), act(name, id), away()
+//   word('name' or 'stop'): the buttons on a word being made
 //   move(id, list, index), remove(id)
 //   stretch(id, edge, by) → the REPEAT's id afterwards, or null if it can't
 //   stretchStart(), busy() → true while cards can't be moved }
@@ -287,6 +298,8 @@ export function cardGestures(words, on) {
   words.addEventListener('click', (e) => {
     if (ignoreClick) { ignoreClick = false; return; }
     if (e.target.closest('.away')) return;
+    const word = e.target.closest('[data-word]');
+    if (word) { on.word(word.dataset.word); return; }
     const el = e.target.closest('[data-id]');
     const chip = e.target.closest('[data-target]');
     if (chip) { on.number(Number(chip.dataset.target), el && Number(el.dataset.start)); return; }
