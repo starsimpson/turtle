@@ -34,7 +34,7 @@ const editor = new Editor({
       setFocus(start ?? null);
     },
     act: cardAct,
-    word: (what) => { if (what === 'name') afterPad(finishShowing)(); else if (!picking) stopShowing(); },
+    word: (what) => { if (what === 'stop') { if (!picking) stopShowing(); } else afterPad(() => finishShowing(what === 'rename'))(); },
     away: () => { endEdit(); if (!picking) setFocus(null); },
     busy: () => engine.state !== 'idle' || !!picking,
     move: (id, list, index) => rearrange(blocks.moveStatement(editor.value, id, list, index), true),
@@ -61,7 +61,7 @@ let focusStart = null; // the instruction being looked at (where it starts in th
 let timePos = null; // how many steps in we're looking, or null for the end
 let editing = null; // { target } being changed with an instrument
 let picking = null; // { start, end } of the steps while naming a new word
-let showing = null; // { start, before } while a new word is being shown: where it starts, and the text before it
+let showing = null; // { start, before, name } while a new word is being shown: where it starts, the text before it, and its name if it has one yet
 let playing = false; // the turtle is acting out one card
 
 // ---------------------------------------------------------------------------
@@ -715,7 +715,7 @@ function startWord() {
   if (before && !before.endsWith('\n')) before += '\n';
   resetLooking();
   editor.value = before;
-  showing = { start: before.length, before };
+  showing = { start: before.length, before, name: null };
   updateShowing();
   renderNow();
   editor.reveal('.showing');
@@ -737,30 +737,33 @@ function stopShowing() {
 }
 
 // Name it: the cards made since New word are the word. Its block stays open
-// while it's named, so Cancel goes back to adding cards.
-function finishShowing() {
+// while it's named, so Cancel goes back to adding cards. Tapping the name
+// itself (rename) only names it: that works any time, even before the cards.
+function finishShowing(rename) {
   if (!showing || picking || engine.state !== 'idle') return;
   endEdit();
   const cards = editor.tree ? editor.tree.lists[0].filter((s) => s.start >= showing.start) : [];
-  if (!cards.length) return;
-  askName({ start: cards[0].start, end: cards[cards.length - 1].end });
+  if (!cards.length && !rename) return;
+  const range = cards.length ? { start: cards[0].start, end: cards[cards.length - 1].end } : { start: showing.start, end: showing.start };
+  if (showing.name && !rename) makeWord(range, showing.name);
+  else askName({ ...range, justName: rename });
 }
 
 // The steps for a new word are chosen: ask for its name.
-function askName({ start, end }) {
+function askName({ start, end, justName = false }) {
   timePos = null;
   setFocus(null);
   clearMessage();
-  picking = { start, end };
+  picking = { start, end, justName };
   $('#pad').hidden = true;
   $('#pickCard').hidden = false;
-  $('#wordName').value = '';
+  $('#wordName').value = showing?.name ?? '';
   $('#wordError').textContent = '';
   const { tree } = editor;
-  if (showing) editor.setNewName('');
+  if (showing) editor.setNewName(showing.name, true);
   else editor.setPicked(tree, blocks.pickFromSelection(tree, editor.value, start, end));
   renderNow();
-  view.setFocus({ steps: new Set(stepsFrom(lastTrace, start, end)), turns: [], moves: [], ghost: null });
+  if (end > start) view.setFocus({ steps: new Set(stepsFrom(lastTrace, start, end)), turns: [], moves: [], ghost: null });
   $('#wordName').focus();
 }
 
@@ -768,7 +771,7 @@ function stopPicking() {
   if (!picking) return;
   picking = null;
   editor.setPicked(null);
-  editor.setNewName(null);
+  editor.setNewName(showing ? showing.name : null, false);
   $('#wordName').blur();
   $('#pickCard').hidden = true;
   $('#pad').hidden = false;
@@ -790,7 +793,16 @@ function finishWord() {
     $('#wordName').focus();
     return;
   }
-  const text = blocks.teachWord(editor.value, picking.start, picking.end, name);
+  if (showing && picking.justName) { // back to its cards
+    showing.name = name;
+    cancelPicking();
+    return;
+  }
+  makeWord(picking, name);
+}
+
+function makeWord({ start, end }, name) {
+  const text = blocks.teachWord(editor.value, start, end, name);
   const atEnd = !!showing;
   stopShowing();
   reshape(text);
@@ -820,7 +832,7 @@ $('#wordTeach').addEventListener('click', finishWord);
 $('#wordName').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); finishWord(); } });
 $('#wordName').addEventListener('input', () => {
   $('#wordError').textContent = '';
-  if (showing && picking) editor.setNewName($('#wordName').value.trim().toUpperCase());
+  if (showing && picking) editor.setNewName($('#wordName').value.trim().toUpperCase(), true);
 });
 
 // New words the program has taught get their own buttons on the pad.

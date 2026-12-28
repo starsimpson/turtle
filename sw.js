@@ -1,6 +1,6 @@
 // Keeps a copy of the app so it opens without a network connection.
 // Network first (so changes show up), falling back to the saved copy.
-const CACHE = 'turtle-v13';
+const CACHE = 'turtle-v14';
 const FILES = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png',
   'src/app.js', 'src/logo.js', 'src/geometry.js', 'src/export.js',

@@ -781,7 +781,7 @@ body:not(.extras) .timeline { bottom: 12px; right: 64px; }
 .def.showing { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 0; padding-bottom: 8px; }
 .showing .def-head { position: relative; padding-right: 44px; min-height: 44px; }
 .showing .def-head .take { background: none; color: var(--muted); border: 0; right: 0; }
-.new-name { min-width: 1.6em; padding: 2px 8px; border-radius: 9px; background: #fff; text-align: center; color: #7c2a91; overflow-wrap: anywhere; }
+.chip.new-name { min-height: 40px; padding: 2px 10px; background: #fff; text-align: center; color: #7c2a91; overflow-wrap: anywhere; }
 .slot { min-height: 54px; padding: 8px 12px; border-radius: var(--radius); background: #ffffff99; display: flex; align-items: center; font-size: 16px; font-weight: 600; color: var(--muted); }
 .cmd.name-it { --edge: #6f2483; flex: none; background: #9c36b5; color: #fff; font-size: 18px; }
 .pick-title { font-size: 18px; font-weight: 700; color: var(--ink); }

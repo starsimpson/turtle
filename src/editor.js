@@ -117,7 +117,8 @@ export class Editor {
     this.focus = null; // start of the card being looked at
     this.picked = new Set(); // ids of the cards becoming a new word
     this.showing = null; // where a new word being shown begins
-    this.newName = null; // its name so far, once it's being named
+    this.newName = null; // its name so far, if it has one
+    this.naming = false; // its name is being typed
     this.turns = new Map(); // for the turn pictures
     this.typing = false;
 
@@ -198,18 +199,20 @@ export class Editor {
     if (this.showing === start) return;
     this.showing = start;
     this.newName = null;
+    this.naming = false;
     this.words.classList.remove('naming');
     this.render();
   }
 
-  // The new word is getting its name: null, or what's been typed so far.
-  setNewName(name) {
-    if (this.newName === name) return;
+  // The new word's name so far, or null, and whether it's being typed now.
+  setNewName(name, naming) {
+    if (this.newName === name && this.naming === naming) return;
     this.newName = name;
-    this.words.classList.toggle('naming', name !== null);
+    this.naming = naming;
+    this.words.classList.toggle('naming', naming);
     this.render();
     // up to the top, clear of the on-screen keyboard
-    const el = name !== null && this.words.querySelector('.showing');
+    const el = naming && this.words.querySelector('.showing');
     if (el) this.words.scrollTop += el.getBoundingClientRect().top - this.words.getBoundingClientRect().top - 8;
   }
 

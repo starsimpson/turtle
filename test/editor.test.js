@@ -54,7 +54,10 @@ test('a word being made is an open block holding only the cards made since', asy
   assert.ok(some.indexOf('is-right') > some.indexOf('def showing'));
   assert.match(some, /data-word="name"/);
   assert.doesNotMatch(some, /class="slot"/);
-  const named = draw(`${before}RIGHT 90\n`, { showing: before.length, newName: 'HO<' });
+  const named = draw(`${before}RIGHT 90\n`, { showing: before.length, newName: 'HO<', naming: true });
   assert.match(named, /HO&lt;/);
-  assert.doesNotMatch(named, /data-word/);
+  assert.doesNotMatch(named, /data-word="(name|stop)"/);
+  // named first: the name is on the block while the cards are made
+  assert.match(draw(before, { showing: before.length, newName: 'HOOK' }), /HOOK<\/button>[\s\S]*class="slot"/);
+  assert.match(draw(`${before}RIGHT 90\n`, { showing: before.length, newName: 'HOOK' }), />Done</);
 });
