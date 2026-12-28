@@ -147,7 +147,7 @@ export function trace(source, { maxSteps = 300000, maxMs = Infinity, random } = 
         case 'SETPENSIZE': st.size = v; break;
         default: throw new Error(`no geometry for ${step.op}`);
       }
-      result.steps.push({ op: step.op, args: step.args, loc: step.loc, root: step.root, after: { ...st } });
+      result.steps.push({ op: step.op, args: step.args, loc: step.loc, via: step.via, after: { ...st } });
     }
   } catch (e) {
     if (!(e instanceof LogoError)) throw e;
@@ -175,8 +175,19 @@ export function partial(result, k) {
 
 // Every time the instruction starting at this place in the text ran.
 export function instancesOf(result, start) {
+  return stepsFrom(result, start, start + 1);
+}
+
+// Every step that came from text[a, b): written there, or inside a new word
+// that's used there.
+export function stepsFrom(result, a, b) {
+  const inside = (p) => p >= a && p < b;
   const out = [];
-  result.steps.forEach((s, i) => { if (s.loc.start === start) out.push(i); });
+  result.steps.forEach((s, i) => {
+    let hit = inside(s.loc.start);
+    for (let v = s.via; v && !hit; v = v.up) hit = inside(v.start);
+    if (hit) out.push(i);
+  });
   return out;
 }
 

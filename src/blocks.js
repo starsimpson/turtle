@@ -1,6 +1,6 @@
 // The program as blocks of instructions, for changing its shape by touch:
-// picking some instructions, wrapping them in a REPEAT (or taking a REPEAT
-// away), and teaching the computer a new word made of them.
+// moving steps about, putting a REPEAT round them (or taking it away),
+// stretching a REPEAT to take in more, and teaching the computer a new word.
 //
 // Everything here works on the text and gives back new text, so the text
 // stays the truth and every change is ordinary, readable Logo.
@@ -16,6 +16,7 @@ export function statementTree(text) {
   try { program = parse(text); } catch { return null; }
   const all = [];
   const lists = [];
+  const owners = [{ kind: 'main' }]; // what each list belongs to
   const walk = (stmts, parent) => {
     const list = lists.length;
     lists.push([]);
@@ -23,16 +24,23 @@ export function statementTree(text) {
       const loc = st.full || st.loc;
       const s = { id: all.length, start: loc.start, end: loc.end, kind: st.k, list, index: lists[list].length, parent };
       if (st.k === 'repeat') s.open = st.loc.end; // just after the [
+      if (st.k === 'prim') s.op = st.op;
       if (st.k === 'call') s.name = st.name;
       all.push(s);
       lists[list].push(s);
-      if (st.k === 'repeat') s.inner = walk(st.body, s.id);
+      if (st.k === 'repeat') {
+        owners.push({ kind: 'repeat', id: s.id, close: s.end - 1 });
+        s.inner = walk(st.body, s.id);
+      }
     }
     return list;
   };
   walk(program.body, null);
-  for (const p of program.procs.values()) walk(p.body || [], null);
-  return { all, lists };
+  for (const p of program.procs.values()) {
+    owners.push({ kind: 'to', name: p.name, params: p.params, start: p.full.start, end: p.full.end, close: p.full.end - 3 });
+    walk(p.body || [], null);
+  }
+  return { all, lists, owners };
 }
 
 // The statement a place in the text belongs to (the innermost one).
@@ -45,22 +53,6 @@ export function statementAt(tree, pos) {
 }
 
 // A pick is a run of neighbouring statements in one list: { list, from, to }.
-// Tapping a statement changes it: outside it grows to reach it, at either
-// end it lets that one go, in the middle it starts again from there.
-export function updatePick(tree, pick, stmt) {
-  if (!pick) return { list: stmt.list, from: stmt.index, to: stmt.index };
-  let s = stmt;
-  while (s && s.list !== pick.list) s = s.parent === null ? null : tree.all[s.parent];
-  if (!s) return { list: stmt.list, from: stmt.index, to: stmt.index };
-  const i = s.index;
-  if (i < pick.from) return { ...pick, from: i };
-  if (i > pick.to) return { ...pick, to: i };
-  if (pick.from === pick.to) return pick;
-  if (i === pick.from) return { ...pick, from: i + 1 };
-  if (i === pick.to) return { ...pick, to: i - 1 };
-  return { ...pick, from: i, to: i };
-}
-
 // Turn a selection of text into a pick: the whole instructions it touches,
 // widened (out of REPEATs if need be) until they sit side by side in one list.
 // Returns null if the selection doesn't touch any instruction.
@@ -123,23 +115,6 @@ export function wrapInRepeat(text, start, end, count = 4) {
   };
 }
 
-// Take a REPEAT away, leaving what was inside it to happen once.
-export function unwrapRepeat(text, stmt) {
-  const inner = text.slice(stmt.open, stmt.end - 1);
-  let out;
-  if (!inner.includes('\n')) {
-    out = inner.trim();
-  } else {
-    const indent = lineIndent(text, stmt.start);
-    const lines = inner.split('\n');
-    while (lines.length && !lines[0].trim()) lines.shift();
-    while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
-    out = lines.map((l) => (l.startsWith(indent + '  ') ? indent + l.slice(indent.length + 2) : l))
-      .join('\n').replace(/^[ \t]+/, '');
-  }
-  return text.slice(0, stmt.start) + out + text.slice(stmt.end);
-}
-
 // Teach a new word made of text[start, end): the instructions move into
 // TO NAME ... END at the top of the program, and NAME takes their place.
 export function teachWord(text, start, end, name) {
@@ -171,4 +146,155 @@ export function checkName(name, taken) {
   if (isBuiltinWord(name)) return `I already know ${name}. Pick a different name.`;
   if (taken.has(name)) return `You already taught me ${name}. Pick a different name.`;
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// Moving cards about. Each step is a card, and each card is a line, so the
+// program is first tidied to one step a line; then changing its shape is
+// just moving lines.
+
+const INDENT = '  ';
+
+// One step on each line, with REPEATs and new words indented inside.
+// Returns null if the program has a mistake in it.
+export function tidy(text) {
+  const tree = statementTree(text);
+  if (!tree) return null;
+  const starts = [
+    ...tree.all.map((s) => s.start),
+    ...tree.owners.slice(1).map((o) => o.close),
+    ...tree.owners.filter((o) => o.kind === 'to').map((o) => o.start),
+  ].sort((a, b) => b - a);
+  let out = text;
+  for (const at of starts) {
+    const lineStart = out.lastIndexOf('\n', at - 1) + 1;
+    const before = out.slice(lineStart, at);
+    if (before.trim()) out = `${out.slice(0, lineStart)}${before.trimEnd()}\n${out.slice(at)}`;
+  }
+  return reindent(out);
+}
+
+function reindent(text) {
+  const tree = statementTree(text);
+  if (!tree) return null;
+  const insides = tree.owners.slice(1).map((o) => ({
+    from: o.kind === 'repeat' ? tree.all[o.id].open : o.start + 1,
+    to: o.close,
+  }));
+  let pos = 0;
+  return text.split('\n').map((line) => {
+    const at = pos + line.length - line.trimStart().length;
+    pos += line.length + 1;
+    if (!line.trim()) return '';
+    return INDENT.repeat(insides.filter((r) => r.from <= at && at < r.to).length) + line.trim();
+  }).join('\n');
+}
+
+const lineAt = (text, pos) => text.slice(0, pos).split('\n').length - 1;
+
+// The lines a statement takes up: [first, last].
+const linesOf = (text, s) => [lineAt(text, s.start), lineAt(text, s.end - 1)];
+
+// Put lines back together. Returns { text, start }, where start is the place
+// of the statement that begins on line `line`; or null if that isn't a program.
+function rejoin(lines, line) {
+  const text = reindent(lines.join('\n'));
+  if (text === null) return null;
+  const all = text.split('\n');
+  const before = all.slice(0, line).reduce((n, l) => n + l.length + 1, 0);
+  return { text, start: before + (all[line] ?? '').search(/\S|$/) };
+}
+
+// Move a statement to just before place `index` of list `list` (or to the
+// end of it). Statements keep their ids when a program is tidied, so ids and
+// lists here are the ones from statementTree(text).
+export function moveStatement(text, id, list, index) {
+  const t = tidy(text);
+  if (t === null) return null;
+  const tree = statementTree(t);
+  const s = tree.all[id];
+  const to = tree.lists[list];
+  if (!s || !to) return null;
+  const [a, b] = linesOf(t, s);
+  let at;
+  if (index < to.length) at = linesOf(t, to[index])[0];
+  else if (list > 0) at = lineAt(t, tree.owners[list].close);
+  else at = to.length ? linesOf(t, to[to.length - 1])[1] + 1 : t.split('\n').length;
+  if (at > a && at <= b) return null; // inside itself
+  const lines = t.split('\n');
+  const piece = lines.splice(a, b - a + 1);
+  if (at > b) at -= piece.length;
+  lines.splice(at, 0, ...piece);
+  return rejoin(lines, at);
+}
+
+export function removeStatement(text, id) {
+  const t = tidy(text);
+  if (t === null) return null;
+  const [a, b] = linesOf(t, statementTree(t).all[id]);
+  const lines = t.split('\n');
+  lines.splice(a, b - a + 1);
+  return rejoin(lines, a);
+}
+
+// Put a bracket round one statement: REPEAT count [ it ].
+export function repeatStatement(text, id, count = 2) {
+  const t = tidy(text);
+  if (t === null) return null;
+  const [a, b] = linesOf(t, statementTree(t).all[id]);
+  const lines = t.split('\n');
+  lines.splice(b + 1, 0, ']');
+  lines.splice(a, 0, `REPEAT ${count} [`);
+  return rejoin(lines, a);
+}
+
+// Take the bracket away, keeping what was in it.
+export function unbracket(text, id) {
+  const t = tidy(text);
+  if (t === null) return null;
+  const [a, b] = linesOf(t, statementTree(t).all[id]);
+  const lines = t.split('\n');
+  lines.splice(b, 1);
+  lines.splice(a, 1);
+  return rejoin(lines, a);
+}
+
+// Pull one edge of a REPEAT past one card: 'top' or 'bottom', taking a card
+// in (by = 1) or letting one go (by = -1). null when there's nothing there
+// to take, or only one card left inside.
+export function stretchRepeat(text, id, edge, by) {
+  const t = tidy(text);
+  if (t === null) return null;
+  const tree = statementTree(t);
+  const rep = tree.all[id];
+  const inside = tree.lists[rep.inner];
+  const beside = tree.lists[rep.list];
+  if (by < 0 && inside.length < 2) return null;
+  const top = edge === 'top';
+  const past = by > 0
+    ? beside[rep.index + (top ? -1 : 1)]
+    : inside[top ? 0 : inside.length - 1];
+  if (!past) return null;
+  const [a, b] = linesOf(t, rep);
+  const [c, d] = linesOf(t, past);
+  const lines = t.split('\n');
+  const [bracket] = lines.splice(top ? a : b, 1);
+  let at;
+  if (top) at = by > 0 ? c : d; // d + 1, less the line just taken out
+  else at = by > 0 ? d : c;
+  lines.splice(at, 0, bracket);
+  return rejoin(lines, top ? at : a);
+}
+
+// How many times the REPEAT at `start` goes round, if it's a plain number.
+export function repeatCount(text, start) {
+  const m = text.slice(start).match(/^REPEAT\s+(\d+)\s*\[/i);
+  return m ? Number(m[1]) : null;
+}
+
+export function setRepeatCount(text, start, n) {
+  const m = text.slice(start).match(/^(REPEAT\s+)(\d+)/i);
+  if (!m) return text;
+  const a = start + m[1].length;
+  return text.slice(0, a) + String(n) + text.slice(a + m[2].length);
 }

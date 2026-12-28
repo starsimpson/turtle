@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { statementTree, updatePick, pickRange, wrapInRepeat, unwrapRepeat, teachWord, taughtWords, pickFromSelection, checkName } from '../src/blocks.js';
+import { statementTree, pickRange, wrapInRepeat, teachWord, taughtWords, pickFromSelection, checkName,
+  tidy, moveStatement, removeStatement, repeatStatement, unbracket, stretchRepeat, repeatCount, setRepeatCount } from '../src/blocks.js';
 import { trace } from '../src/geometry.js';
 
 test('wrapping the last two steps in a REPEAT makes a square', () => {
@@ -21,32 +22,6 @@ test('long or commented picks wrap over several lines, keeping indents', () => {
   const r = wrapInRepeat(src, body[0].start, body[1].end, 3);
   assert.equal(r.text, 'TO A\n  REPEAT 3 [\n    FD 10 ; go\n    RT 90\n  ]\nEND\nA\n');
   assert.equal(trace(r.text).segments.length, 3);
-});
-
-test('unwrapping a REPEAT leaves its inside, once', () => {
-  assert.equal(unwrapRepeat('FD 1 REPEAT 4 [ FD 50 RT 90 ] FD 2', statementTree('FD 1 REPEAT 4 [ FD 50 RT 90 ] FD 2').all[1]), 'FD 1 FD 50 RT 90 FD 2');
-  const multi = 'TO A\n  REPEAT 3 [\n    FD 10\n    RT 90\n  ]\nEND\nA\n';
-  const rep = statementTree(multi).all.find((s) => s.kind === 'repeat');
-  assert.equal(unwrapRepeat(multi, rep), 'TO A\n  FD 10\n  RT 90\nEND\nA\n');
-});
-
-test('picking: grow to reach, let go at the ends, climb out of a REPEAT', () => {
-  const src = 'FD 1\nFD 2\nREPEAT 2 [ FD 3 RT 4 ]\nFD 5\n';
-  const tree = statementTree(src);
-  const [a, b, rep, e] = tree.lists[0];
-  let p = updatePick(tree, null, a);
-  p = updatePick(tree, p, e);
-  assert.deepEqual(p, { list: 0, from: 0, to: 3 });
-  p = updatePick(tree, p, e);
-  assert.deepEqual(p, { list: 0, from: 0, to: 2 });
-  p = updatePick(tree, p, a);
-  assert.deepEqual(p, { list: 0, from: 1, to: 2 });
-  // tapping inside the REPEAT, with a pick outside it, means the whole REPEAT
-  const inner = tree.lists[rep.inner][0];
-  assert.deepEqual(updatePick(tree, { list: 0, from: 3, to: 3 }, inner), { list: 0, from: 2, to: 3 });
-  // starting inside a REPEAT picks within it
-  assert.deepEqual(updatePick(tree, null, inner), { list: rep.inner, from: 0, to: 0 });
-  assert.equal(b.kind, 'prim');
 });
 
 test('teaching a word moves the steps into TO ... END and uses the word', () => {
@@ -86,8 +61,70 @@ test('new word names are checked', () => {
 });
 
 test('steps inside a new word remember where the word was used', () => {
-  const src = 'TO SQ\n REPEAT 4 [ FD 10 RT 90 ]\nEND\nSQ RT 45';
+  const src = 'TO SQ\n REPEAT 4 [ FD 10 RT 90 ]\nEND\nREPEAT 2 [ SQ RT 45 ]';
   const r = trace(src);
-  assert.equal(src.slice(r.steps[0].root.start, r.steps[0].root.end), 'SQ');
-  assert.equal(src.slice(r.steps[8].root.start, r.steps[8].root.end), 'RT 45');
+  assert.equal(r.steps[0].via.start, src.lastIndexOf('SQ'));
+  assert.equal(r.steps[0].via.up, null);
+  assert.equal(r.steps[8].via, null);
+  const spiral = 'TO S :N\nFD :N\nS :N + 1\nEND\nS 1';
+  const s = trace(spiral, { maxSteps: 50 }).steps[40];
+  assert.equal(s.via.up.start, spiral.lastIndexOf('S 1')); // endless words don't build up
+  assert.equal(s.via.up.up, null);
+});
+
+test('tidying puts one step on each line and keeps the picture', () => {
+  const src = 'TO SQ :S REPEAT 4 [ FD :S RT 90 ] END\nSQ 10 FD 5 ; go\nREPEAT 2 [ SQ 5 REPEAT 3 [ RT 9 ] ]';
+  const out = tidy(src);
+  assert.equal(out, 'TO SQ :S\n  REPEAT 4 [\n    FD :S\n    RT 90\n  ]\nEND\nSQ 10\nFD 5 ; go\nREPEAT 2 [\n  SQ 5\n  REPEAT 3 [\n    RT 9\n  ]\n]');
+  assert.equal(tidy(out), out);
+  assert.deepEqual(trace(out).segments.map((s) => s.x2), trace(src).segments.map((s) => s.x2));
+  assert.equal(tidy('FD ['), null);
+});
+
+const id = (src, piece) => statementTree(src).all.find((s) => src.slice(s.start).startsWith(piece)).id;
+
+test('moving a card: along, into a REPEAT, out again, and not into itself', () => {
+  const src = 'FD 1\nFD 2\nREPEAT 2 [ FD 3 ]\n';
+  assert.equal(moveStatement(src, 0, 0, 2).text, 'FD 2\nFD 1\nREPEAT 2 [\n  FD 3\n]\n');
+  assert.equal(moveStatement(src, 0, 0, 3).text, 'FD 2\nREPEAT 2 [\n  FD 3\n]\nFD 1\n');
+  const inn = moveStatement(src, 0, 1, 1);
+  assert.equal(inn.text, 'FD 2\nREPEAT 2 [\n  FD 3\n  FD 1\n]\n');
+  assert.equal(inn.text.slice(inn.start), 'FD 1\n]\n');
+  const out = moveStatement(src, id(src, 'FD 3'), 0, 0);
+  assert.equal(out.text, 'FD 3\nFD 1\nFD 2\nREPEAT 2 [\n]\n');
+  assert.equal(moveStatement(out.text, 0, 1, 0).text, 'FD 1\nFD 2\nREPEAT 2 [\n  FD 3\n]\n');
+  assert.equal(moveStatement(src, id(src, 'REPEAT'), 1, 0), null);
+});
+
+test('taking a card away, and taking just the bracket away', () => {
+  const src = 'FD 1\nREPEAT 2 [ FD 3 RT 4 ]\nFD 5\n';
+  assert.equal(removeStatement(src, 0).text, 'REPEAT 2 [\n  FD 3\n  RT 4\n]\nFD 5\n');
+  assert.equal(removeStatement(src, 1).text, 'FD 1\nFD 5\n');
+  assert.equal(unbracket(src, 1).text, 'FD 1\nFD 3\nRT 4\nFD 5\n');
+});
+
+test('a REPEAT bracket goes round one card and stretches from either edge', () => {
+  let r = repeatStatement('FD 1\nRT 2\nFD 3\n', 1, 4);
+  assert.equal(r.text, 'FD 1\nREPEAT 4 [\n  RT 2\n]\nFD 3\n');
+  const pull = (edge, by) => stretchRepeat(r.text, id(r.text, 'REPEAT'), edge, by);
+  assert.equal(pull('top', -1), null); // one card has to stay
+  r = pull('top', 1);
+  assert.equal(r.text, 'REPEAT 4 [\n  FD 1\n  RT 2\n]\nFD 3\n');
+  assert.equal(pull('top', 1), null); // nothing more up there
+  r = pull('bottom', 1);
+  assert.equal(r.text, 'REPEAT 4 [\n  FD 1\n  RT 2\n  FD 3\n]\n');
+  r = pull('bottom', -1);
+  assert.equal(r.text, 'REPEAT 4 [\n  FD 1\n  RT 2\n]\nFD 3\n');
+  r = pull('top', -1);
+  assert.equal(r.text, 'FD 1\nREPEAT 4 [\n  RT 2\n]\nFD 3\n');
+  assert.equal(r.start, 5);
+  assert.equal(repeatCount(setRepeatCount(r.text, 5, 12), 5), 12);
+});
+
+test('stretching takes in a whole REPEAT, and never swallows a TO', () => {
+  const src = 'REPEAT 2 [ FD 1 ]\nRT 5\n';
+  const r = stretchRepeat(repeatStatement(src, 2, 6).text, 2, 'top', 1);
+  assert.equal(r.text, 'REPEAT 6 [\n  REPEAT 2 [\n    FD 1\n  ]\n  RT 5\n]\n');
+  const to = 'FD 1\nTO A\n  FD 9\nEND\nREPEAT 2 [\n  A\n]\n';
+  assert.equal(stretchRepeat(to, id(to, 'REPEAT'), 'top', 1), null);
 });

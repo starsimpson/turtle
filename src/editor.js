@@ -1,14 +1,15 @@
 // The program, shown two ways over the same text:
 //
-//  - Words view (the usual one): the program as readable words, where every
-//    number and colour can be tapped to change it with an instrument, and
-//    the instruction that's running is highlighted. No typing needed.
+//  - Cards (the usual one): every step is a card to tap, drag and change,
+//    and the one that's running is lit up. No typing needed. See cards.js.
 //  - Typing view: a plain text box, for grown-ups or a hardware keyboard.
 //
 // The text is always the truth. Instruments change it by replacing a span.
 
-import { tokenize, parse, isBuiltinWord } from './logo.js';
-import { COLORS, hslString } from './geometry.js';
+import { tokenize, isBuiltinWord } from './logo.js';
+import { COLORS } from './geometry.js';
+import { statementTree, statementAt } from './blocks.js';
+import { cardsHTML, drawTurns, cardGestures, escape } from './cards.js';
 
 const TURN_WORDS = { RIGHT: 1, RT: 1, LEFT: -1, LT: -1 };
 const MOVE_WORDS = new Set(['FORWARD', 'FD', 'BACK', 'BK']);
@@ -81,24 +82,6 @@ export function findTargets(tokens) {
   return targets;
 }
 
-// The place in the text of every instruction that does something
-// (FORWARD 50, RIGHT 90, PENUP...), wherever it is: inside REPEATs and
-// inside new words too.
-export function findInstructions(text) {
-  let program;
-  try { program = parse(text); } catch { return []; }
-  const out = [];
-  const walk = (stmts) => {
-    for (const st of stmts) {
-      if (st.k === 'prim') out.push({ start: st.loc.start, end: st.loc.end });
-      else if (st.k === 'repeat') walk(st.body);
-    }
-  };
-  walk(program.body);
-  for (const p of program.procs.values()) walk(p.body || []);
-  return out.sort((a, b) => a.start - b.start);
-}
-
 // Write a new value for a target in the program's own style.
 export function targetText(target, value, original) {
   switch (target.kind) {
@@ -121,42 +104,31 @@ export function targetText(target, value, original) {
 const fmt = (n) => String(Math.round(n * 10) / 10);
 
 export class Editor {
-  constructor({ words, textarea, onTap = () => {}, onType = () => {}, onFocus = () => {}, onPick = () => {} }) {
+  // on: what to do when the cards are touched (see cardGestures)
+  constructor({ words, textarea, on, onType = () => {} }) {
     this.words = words;
     this.ta = textarea;
     this.text = '';
-    this.marks = { run: null, error: null };
-    this.selected = null; // start of the target being changed
-    this.focus = null; // start of the instruction being looked at
-    this.picking = null; // { tree, pick } while choosing instructions
-    this.onTap = onTap;
+    this.tree = null; // the program's statements, or null if it has a mistake
+    this.targets = [];
+    this.runAt = null; // start of the instruction that's running
+    this.error = null; // place of a mistake
+    this.selected = null; // start of the number being changed
+    this.focus = null; // start of the card being looked at
+    this.picked = new Set(); // ids of the cards becoming a new word
+    this.showing = null; // where a new word being shown begins
+    this.turns = new Map(); // for the turn pictures
     this.typing = false;
-    this.renderQueued = false;
 
     this.ta.addEventListener('input', () => {
       this.text = this.ta.value;
-      this.marks.error = null;
+      this.error = null;
       onType(this.text);
     });
-
-    words.addEventListener('click', (e) => {
-      // the end of pressing and dragging to select text isn't a tap
-      if (!document.getSelection()?.isCollapsed) return;
-      if (this.picking) {
-        const el = e.target.closest('[data-s]');
-        if (el) onPick(this.picking.tree.all[Number(el.dataset.s)]);
-        return;
-      }
-      const b = e.target.closest('[data-target]');
-      const ins = e.target.closest('[data-instr]');
-      const instr = ins ? this.instructions[Number(ins.dataset.instr)] : null;
-      if (b) {
-        const t = this.targets[Number(b.dataset.target)];
-        if (t) onTap(t, instr);
-        return;
-      }
-      onFocus(instr);
-    });
+    cardGestures(words, on);
+    // when every card fits, a finger can drag one any way; otherwise up and
+    // down scrolls, unless it starts on the picture
+    new ResizeObserver(() => this.fit()).observe(words);
   }
 
   get value() { return this.text; }
@@ -164,14 +136,15 @@ export class Editor {
   set value(v) {
     this.text = v;
     if (this.typing) this.ta.value = v;
-    this.marks = { run: null, error: null };
+    this.runAt = null;
+    this.error = null;
     this.render();
   }
 
   // Replace part of the text (used by instruments). Returns the new end.
   replace(start, end, str) {
     this.text = this.text.slice(0, start) + str + this.text.slice(end);
-    this.marks.error = null;
+    this.error = null;
     this.render();
     return start + str.length;
   }
@@ -182,7 +155,7 @@ export class Editor {
     const start = v.length;
     this.text = v + line + '\n';
     if (this.typing) this.ta.value = this.text;
-    this.marks.error = null;
+    this.error = null;
     this.render();
     this.words.scrollTop = this.words.scrollHeight;
     return start;
@@ -212,116 +185,73 @@ export class Editor {
     if (start !== null) this.reveal('.focus');
   }
 
-  // Choosing instructions (to repeat, or to make a new word from).
-  // tree comes from blocks.statementTree; null ends choosing.
-  setPicking(tree, pick) {
-    this.picking = tree ? { tree, pick } : null;
+  // The cards chosen to be a new word (from blocks.pickRange), or null.
+  setPicked(tree, pick) {
+    this.picked = new Set(tree ? tree.lists[pick.list].slice(pick.from, pick.to + 1).map((s) => s.id) : []);
     this.render();
     if (tree) this.reveal('.picked');
   }
 
-  setRunMark(loc) {
-    this.marks.run = loc;
-    this.queueRender(!!loc);
+  // Someone is showing the computer a new word: cards from here on are in it.
+  setShowing(start) {
+    if (this.showing === start) return;
+    this.showing = start;
+    this.render();
+  }
+
+  setTurns(turns) {
+    this.turns = turns;
+    drawTurns(this.words, turns);
+  }
+
+  setRunMark(loc, follow = true) {
+    this.runAt = loc ? loc.start : null;
+    this.markRunning();
+    if (loc && follow) this.reveal('.run');
+  }
+
+  markRunning() {
+    this.words.querySelector('.run')?.classList.remove('run');
+    if (this.runAt !== null) this.words.querySelector(`.step-card[data-start="${this.runAt}"]`)?.classList.add('run');
   }
 
   setErrorMark(loc) {
-    this.marks.error = loc;
+    this.error = loc;
     this.render();
     if (loc) this.reveal('.err');
   }
 
-  queueRender(reveal) {
-    if (this.renderQueued) return;
-    this.renderQueued = true;
-    requestAnimationFrame(() => {
-      this.renderQueued = false;
-      this.render();
-      if (reveal) this.reveal('.run');
-    });
-  }
+  card(start) { return this.words.querySelector(`[data-start="${start}"]`); }
 
   render() {
     if (this.typing) return;
-    this.words.classList.toggle('picking', !!this.picking);
-    if (this.picking) { this.renderPicking(); return; }
-    const text = this.text;
-    let tokens = [];
-    try { tokens = tokenize(text); } catch { tokens = []; }
-    this.targets = findTargets(tokens);
-    this.instructions = findInstructions(text);
-
-    // Cut the text at every place something starts or stops. Targets always
-    // sit inside one instruction (or outside all of them), so the buttons
-    // nest neatly inside the instruction spans.
-    const cuts = new Set([0, text.length]);
-    const ranges = [this.marks.run, this.marks.error].filter(Boolean);
-    for (const r of ranges) { cuts.add(clamp(r.start, text)); cuts.add(clamp(r.end, text)); }
-    for (const t of this.targets) { cuts.add(t.start); cuts.add(t.end); }
-    for (const t of this.instructions) { cuts.add(t.start); cuts.add(t.end); }
-    const points = [...cuts].sort((a, b) => a - b);
-
-    let html = '';
-    let openT = -1; // target button that's open
-    let openI = -1; // instruction span that's open
-    for (let k = 0; k < points.length - 1; k++) {
-      const a = points[k];
-      const b = points[k + 1];
-      const ti = this.targets.findIndex((t) => t.start <= a && t.end >= b);
-      const ii = this.instructions.findIndex((t) => t.start <= a && t.end >= b);
-      if (openT !== -1 && ti !== openT) { html += '</button>'; openT = -1; }
-      if (openI !== -1 && ii !== openI) { html += '</span>'; openI = -1; }
-      if (ii !== -1 && openI === -1) {
-        const focused = this.instructions[ii].start === this.focus ? ' focus' : '';
-        html += `<span class="instr${focused}" data-instr="${ii}">`;
-        openI = ii;
-      }
-      if (ti !== -1 && openT === -1) {
-        const t = this.targets[ti];
-        const cls = ['tap', t.kind, this.selected === t.start ? 'selected' : ''].join(' ');
-        html += `<button type="button" class="${cls}" data-target="${ti}">`;
-        if (t.kind === 'color') html += `<i class="swatch" style="background:${swatch(t)}"></i>`;
-        openT = ti;
-      }
-      const classes = [];
-      if (inRange(this.marks.run, a, b)) classes.push('run');
-      if (inRange(this.marks.error, a, b)) classes.push('err');
-      const piece = escape(text.slice(a, b));
-      html += classes.length ? `<span class="${classes.join(' ')}">${piece}</span>` : piece;
+    const { text, words } = this;
+    this.tree = statementTree(text);
+    words.classList.toggle('empty', !text.trim());
+    words.classList.toggle('plain', !this.tree);
+    if (!this.tree) {
+      // a mistake: show the text as it is, with the spot marked
+      this.targets = [];
+      const { start, end } = this.error || { start: 0, end: 0 };
+      words.innerHTML = `${escape(text.slice(0, start))}<span class="err">${escape(text.slice(start, end))}</span>${escape(text.slice(end))}\n`;
+      return;
     }
-    if (openT !== -1) html += '</button>';
-    if (openI !== -1) html += '</span>';
-    this.words.innerHTML = html + '\n';
-    this.words.classList.toggle('empty', !text.trim());
+    this.targets = findTargets(tokenize(text));
+    const top = words.scrollTop;
+    words.innerHTML = cardsHTML(text, this.tree, this.targets, this);
+    words.scrollTop = top;
+    drawTurns(words, this.turns);
+    this.markRunning();
+    if (this.error) {
+      const s = statementAt(this.tree, this.error.start);
+      const el = s && this.card(s.start);
+      if (el) el.classList.add('err');
+    }
+    this.fit();
   }
 
-  // While choosing: every statement (REPEATs and new words too) is a
-  // tappable block, and the chosen ones are marked.
-  renderPicking() {
-    const text = this.text;
-    const { tree, pick } = this.picking;
-    const sorted = [...tree.all].sort((a, b) => a.start - b.start || b.end - a.end);
-    const stack = [];
-    let html = '';
-    let pos = 0;
-    const closeUntil = (p) => {
-      while (stack.length && stack[stack.length - 1].end <= p) {
-        const s = stack.pop();
-        html += escape(text.slice(pos, s.end)) + '</span>';
-        pos = s.end;
-      }
-    };
-    for (const s of sorted) {
-      closeUntil(s.start);
-      html += escape(text.slice(pos, s.start));
-      pos = s.start;
-      const picked = pick && s.list === pick.list && s.index >= pick.from && s.index <= pick.to;
-      html += `<span class="stmt${picked ? ' picked' : ''}" data-s="${s.id}">`;
-      stack.push(s);
-    }
-    closeUntil(Infinity);
-    html += escape(text.slice(pos));
-    this.words.innerHTML = html + '\n';
+  fit() {
+    this.words.classList.toggle('fits', this.words.scrollHeight <= this.words.clientHeight + 1);
   }
 
   reveal(selector) {
@@ -329,21 +259,8 @@ export class Editor {
     if (!el) return;
     const box = this.words.getBoundingClientRect();
     const r = el.getBoundingClientRect();
-    if (r.top < box.top + 8 || r.bottom > box.bottom - 8) {
+    if (r.top < box.top + 8 || (r.bottom > box.bottom - 8 && r.height < box.height)) {
       this.words.scrollTop += r.top - box.top - box.height / 3;
     }
   }
 }
-
-function swatch(t) {
-  if (t.value.name) return COLORS[t.value.name];
-  return hslString(...t.value.hsl);
-}
-
-const clamp = (n, text) => Math.max(0, Math.min(text.length, n));
-const inRange = (r, a, b) => r && r.start <= a && r.end >= b && r.end > r.start;
-
-function escape(s) {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-

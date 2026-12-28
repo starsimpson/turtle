@@ -59,29 +59,32 @@ A hardware keyboard helps a lot: the on-screen keyboard covers half the canvas.
   off to change your mind. While the ruler is dragged, a dashed ghost on the drawing shows what
   will happen. Colour dots and *🎨 more* (any colour, and thickness) set the
   pen.
-- **Numbers in the program can be tapped and changed.** Tap `80` in
-  `FORWARD 80` and the ruler appears. Tap `RIGHT 90` for the dial (drag past
-  zero and it becomes `LEFT`). Tap a `REPEAT` count for − / + (drag sideways
-  on the number to scrub). Tap a colour for the colour wheel. The drawing
-  follows as you drag. Tapping any number on an instrument opens a number pad.
-- **See what each instruction did.** Tap an instruction in the program and
-  the drawing fades except the lines it made, everywhere it ran (inside a
-  `REPEAT`, that's every time round). Turns show their angle at each corner;
-  moves with the pen up show as dashed paths; a see-through turtle marks
-  where a one-off instruction started. It works the other way too: tap a
-  line in the drawing to find the instruction that drew it.
+- **The program is cards.** Each step is a card with its button's picture, the
+  word and its number: `↑ FORWARD 50`. When a pad button is pressed, its card
+  flies to the program and lights up while the turtle does it. Quick taps
+  wait their turn. The cards are drawn from the text, one line each.
+  - *Tap a card* and its lines light up in the drawing (everywhere it ran)
+    while the turtle acts out just that step. ✕ takes the card away. It works
+    the other way too: tap a line in the drawing to find its card.
+  - *Drag a card* to move it, in or out of a `REPEAT` too, or off the side to
+    take it away. When there are more cards than fit, drag by the picture;
+    anywhere else on the card scrolls.
+  - *Tap a number* to change it: the ruler for `FORWARD 80`, the dial for
+    `RIGHT 90` (drag past zero and it becomes `LEFT`), the colour wheel for
+    a colour. The drawing follows as you drag. Tapping any number on an
+    instrument opens a number pad.
 - **The timeline** under the drawing goes back and forth through every step
   the turtle took (◀ ▶ for one at a time). The drawing, the turtle and the
   highlighted instruction all follow.
-- **🔁 Repeat** wraps the selected steps in `REPEAT 2 [ ... ]` and shows
-  − / + for how many times; the drawing follows. Select the usual way (press
-  and drag) in the words or in *⌨ Type*; the selection is widened to whole
-  instructions. A tapped instruction counts as selected. Tap a `REPEAT`
-  count, then *Take away REPEAT*, to undo the idea.
-- **📖 New word** teaches the computer a word made of the selected steps.
-  Type its name (a grown-up can help). The steps move into
+- **🔁 Repeat** puts a yellow bracket round the last card (or the one that's
+  been tapped). Pull its top or bottom edge over more cards to take them in,
+  or back to let them go; tapping an edge takes in one more. − / + is how many
+  times. The drawing follows. ✕ takes the bracket away and keeps the cards.
+- **📖 New word** starts a new word: the cards made next are in it. Press
+  **✓ Done** and type its name (a grown-up can help). The cards move into
   `TO NAME ... END` at the top, and the new word gets its own button on the
   pad.
+- In *⌨ Type*, both also work on selected text.
 - **No typing needed** for drawing. *⌨ Type* switches to a plain text box for grown-ups
   or a hardware keyboard.
 - **↶ / ↷** undo and redo. One drag is one undo step.
@@ -147,8 +150,9 @@ SPIRAL 1
 ```text
 index.html, styles.css      the page
 src/app.js                  wires buttons, editor, turtle and projects together
-src/editor.js               the program: tappable words, or a text box
-src/blocks.js               repeat, take away, teach a word: text in, text out
+src/editor.js               the program: cards, or a text box
+src/cards.js                drawing the cards, tapping and dragging them
+src/blocks.js               move, repeat, teach a word: text in, text out
 src/instruments.js          dial, ruler, stepper, colour wheel, number pad
 src/geometry.js             works out the whole drawing from a program
 src/logo.js                 the language: words -> instructions (no screen here)

@@ -58,7 +58,8 @@ export class Engine {
     if (fresh) device.reset();
     this.setState(paused ? 'paused' : 'running');
 
-    const gen = run(program, { random });
+    // a program, or just some steps that have already been worked out
+    const gen = program.steps ? program.steps[Symbol.iterator]() : run(program, { random });
     const started = performance.now();
     let frameStart = performance.now();
     let finished = false;

@@ -49,6 +49,19 @@
     </section>
 
     <aside class="panel">
+      <div class="program">
+        <div class="program-head">
+          <span class="program-title">Program</span>
+          <span class="spacer"></span>
+          <button id="undoBtn" class="tool small" type="button" title="Undo" disabled>↶</button>
+          <button id="redoBtn" class="tool small" type="button" title="Redo" disabled>↷</button>
+          <button id="typeBtn" class="tool small wide" type="button" title="Type the program with a keyboard">⌨ Type</button>
+        </div>
+        <div class="editor">
+          <div id="words" class="words" aria-label="Program"></div>
+          <textarea id="code" hidden spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off"></textarea>
+        </div>
+      </div>
       <div id="pad" class="pad">
         <section class="pad-row pad-move">
           <div id="ruler"></div>
@@ -66,6 +79,18 @@
           <button id="moreColorsBtn" class="cmd quiet" type="button">🎨 more</button>
         </section>
         <section id="padWords" class="pad-row pad-words" hidden></section>
+        <section class="pad-row pad-make">
+          <div id="wordBar" class="word-bar" hidden>
+            <span class="word-bar-title">📖 New word</span>
+            <span class="spacer"></span>
+            <button id="wordStop" class="cmd quiet" type="button" title="Stop: keep the cards, no new word" aria-label="Stop making a new word">✕</button>
+            <button id="wordDone" class="cmd done" type="button">✓ Done</button>
+          </div>
+          <div id="makeButtons" class="make-buttons">
+            <button id="repeatBtn" class="cmd" type="button" title="Put a REPEAT round the last card (or the one you tapped)">🔁 Repeat</button>
+            <button id="teachBtn" class="cmd" type="button" title="Teach the computer a new word made of the cards you make next">📖 New word</button>
+          </div>
+        </section>
       </div>
 
       <div id="editCard" class="edit-card" hidden>
@@ -84,7 +109,7 @@
           <span class="spacer"></span>
           <button id="pickCancel" class="tool" type="button">Cancel</button>
         </div>
-        <p class="pick-hint">The chosen steps will be the new word. Tap the program to change which.</p>
+        <p class="pick-hint">The lit-up cards will be the new word. What is it called?</p>
         <div class="word-form">
           <input id="wordName" class="word-name" type="text" placeholder="NAME" aria-label="The new word's name"
             autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="done">
@@ -93,21 +118,6 @@
         <p id="wordError" class="pick-hint word-error" role="status"></p>
       </div>
 
-      <div class="program">
-        <div class="program-head">
-          <span class="program-title">Program</span>
-          <span class="spacer"></span>
-          <button id="repeatBtn" class="tool small wide" type="button" title="Repeat the selected steps">🔁 Repeat</button>
-          <button id="teachBtn" class="tool small wide" type="button" title="Teach the computer a new word made of the selected steps">📖 New word</button>
-          <button id="undoBtn" class="tool small" type="button" title="Undo" disabled>↶</button>
-          <button id="redoBtn" class="tool small" type="button" title="Redo" disabled>↷</button>
-          <button id="typeBtn" class="tool small wide" type="button" title="Type the program with a keyboard">⌨ Type</button>
-        </div>
-        <div class="editor">
-          <div id="words" class="words" aria-label="Program"></div>
-          <textarea id="code" hidden spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off"></textarea>
-        </div>
-      </div>
       <div id="message" class="message" role="status"></div>
     </aside>
   </main>

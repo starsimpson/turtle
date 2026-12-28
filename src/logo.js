@@ -415,6 +415,10 @@ export function* run(program, { random = Math.random } = {}) {
     throw new Error(`unknown expression ${e.k}`);
   }
 
+  // The uses of new words we're inside, innermost first: { start, up }.
+  // It lets a step inside a new word be traced back to where it was used.
+  let via = null;
+
   function* runBlock(stmts, scope, depth) {
     for (const s of stmts) yield* runStatement(s, scope, depth);
   }
@@ -422,7 +426,7 @@ export function* run(program, { random = Math.random } = {}) {
   function* runStatement(s, scope, depth) {
     if (s.k === 'prim') {
       const args = s.args.map((a) => evaluate(a, scope));
-      yield { op: s.op, args, loc: s.loc, root };
+      yield { op: s.op, args, loc: s.loc, via };
     } else if (s.k === 'repeat') {
       const n = evaluate(s.count, scope);
       if (typeof n !== 'number' || n < 0) {
@@ -446,15 +450,19 @@ export function* run(program, { random = Math.random } = {}) {
     }
     let proc = procs.get(call.name);
     let frame = bind(proc, call, scope, scope);
+    const before = via;
+    const first = { start: call.loc.start, up: before };
+    via = first;
     while (true) {
       yield { op: 'TICK', loc: call.loc };
       const body = proc.body;
       const tail = body[body.length - 1];
       const n = tail && tail.k === 'call' ? body.length - 1 : body.length;
       for (let i = 0; i < n; i++) yield* runStatement(body[i], frame, depth + 1);
-      if (n === body.length) return;
+      if (n === body.length) { via = before; return; }
       // tail call: reuse this level
       call = tail;
+      via = { start: call.loc.start, up: first };
       proc = procs.get(call.name);
       // The old frame goes away, so carry its inputs over (unless the new
       // call has inputs with the same names). Words called from here can
@@ -472,13 +480,7 @@ export function* run(program, { random = Math.random } = {}) {
     return frame;
   }
 
-  // root: the statement in the main program that's running, so a step
-  // inside a new word can be traced back to where the word was used.
-  let root = null;
-  for (const s of program.body) {
-    root = s.full || s.loc;
-    yield* runStatement(s, global, 0);
-  }
+  yield* runBlock(program.body, global, 0);
 }
 
 // Convenience for tests and tools: run everything and collect instructions.
